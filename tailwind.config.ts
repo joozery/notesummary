@@ -1,3 +1,25 @@
 import type { Config } from "tailwindcss";
-import tailwindcssAnimate from "tailwindcss-animate";
-export default { darkMode: ["class"], content: ["./app/**/*.{ts,tsx}"], theme: { extend: { colors: { ink: "#0b1110", panel: "#121a18", line: "#24312d", mint: "#91e6bd", muted: "#8c9d96" }, boxShadow: { glow: "0 0 0 1px rgba(145,230,189,.08), 0 18px 45px rgba(0,0,0,.22)" } } }, plugins: [tailwindcssAnimate] } satisfies Config;
+import animate from "tailwindcss-animate";
+
+// color-mix lets opacity modifiers such as bg-foreground/40 work with CSS variable tokens.
+const token = (name: string) => `color-mix(in srgb, var(--${name}) calc(<alpha-value> * 100%), transparent)`;
+
+export default {
+  content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}", "./lib/**/*.{ts,tsx}"],
+  theme: {
+    extend: {
+      colors: {
+        background: token("background"),
+        surface: token("surface"),
+        foreground: token("foreground"),
+        primary: { DEFAULT: token("primary"), foreground: token("primary-foreground") },
+        secondary: token("secondary"),
+        muted: token("muted"),
+        border: token("border"),
+      },
+      fontFamily: { sans: ["var(--font-sans)", "ui-sans-serif", "system-ui", "sans-serif"] },
+      borderRadius: { card: "22px" },
+    },
+  },
+  plugins: [animate],
+} satisfies Config;

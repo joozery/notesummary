@@ -2,61 +2,50 @@
 @tailwind components;
 @tailwind utilities;
 
-:root { color-scheme: light; }
-* { box-sizing: border-box; }
-body { margin: 0; background: #f5f7f6; color: #182b27; font-family: Arial, "Noto Sans Thai", sans-serif; letter-spacing: -0.01em; }
-button, input, select { font: inherit; }
-::-webkit-scrollbar { width: 8px; height: 8px; } ::-webkit-scrollbar-thumb { background: #29413a; border-radius: 8px; }
-.grid-bg { background: #f5f7f6; }
-
-/* MoneyFlow visual system: surfaces stay flat and quiet; hierarchy comes from spacing and type. */
-/* Shared product tokens and presentation, including legacy module surfaces. */
 :root {
-  --canvas: #f5f7f6;
+  color-scheme: light;
+  --background: #ffffff;
   --surface: #ffffff;
-  --ink: #182b27;
-  --secondary-text: #52645e;
-  --rule: #e3e9e6;
-  --brand: #193e34;
+  --foreground: #0c0c0c;
+  --primary: #f4f51c;
+  --primary-foreground: #0c0c0c;
+  --secondary: #f3f3f0;
+  /* Darkened from #777873 so small text passes WCAG AA on the gray canvas. */
+  --muted: #61625d;
+  --border: #d9dad4;
 }
-body { font-family: "Noto Sans Thai", Tahoma, sans-serif; line-height: 1.6; font-variant-numeric: tabular-nums; }
-main { min-width: 0; }
-main h1 { font-size: 28px; font-weight: 500; letter-spacing: -.035em; line-height: 1.35; }
-main h2 { font-size: 16px; font-weight: 500; letter-spacing: 0; }
-main p[class*="tracking-"] { letter-spacing: .035em; font-weight: 500; }
-main [class*="shadow-"] { box-shadow: none; }
-main .font-bold { font-weight: 500; }
-main [class*="text-[#71827d]"] { color: var(--secondary-text); }
-main > div > div:first-child { padding-bottom: 24px; border-bottom: 1px solid var(--rule); }
-main > div > .grid > .rounded-2xl { border: 0; border-radius: 0; background: transparent; padding: 8px 20px 16px 0; border-bottom: 2px solid var(--rule); }
-main > div > .grid > .rounded-2xl > p:nth-child(2) { font-size: 30px; font-weight: 500; }
-main section { border-color: var(--rule); border-radius: 16px; }
-main table { border-collapse: collapse; font-size: 13px; }
-main thead { background: #f5f7f6; }
-main th { padding: 12px 14px; font-size: 12px; font-weight: 500; letter-spacing: 0; white-space: nowrap; }
-main td { padding: 16px 14px; }
-main tbody tr:hover { background: #f8faf9; }
-main td .rounded-full { border-radius: 4px; background: transparent; padding-left: 0; font-size: 12px; }
-main button, main a[class*="bg-[#193e34]"] { border-radius: 8px; font-weight: 500; }
-main input, main select { min-height: 40px; color: var(--ink); border-radius: 8px; }
-main input::placeholder { color: #687a72; }
-main form { max-height: calc(100dvh - 32px); overflow-y: auto; border: 1px solid var(--rule); }
-main form button[type="button"] { min-width: 36px; min-height: 36px; }
-aside { display: flex; flex-direction: column; }
-aside > div:nth-child(2) { min-height: 0; flex: 1; }
-aside nav a { border-radius: 6px !important; font-size: 13px !important; }
-aside nav a[class*="bg-[#b9f0d0]"] { background: #2b5145; color: white; box-shadow: inset 2px 0 #b9d8c7; }
-aside p[class*="tracking-"] { font-size: 11px; letter-spacing: .025em; }
-header { background: white !important; backdrop-filter: none !important; height: 64px !important; }
-.recharts-cartesian-axis-tick text { fill: var(--secondary-text); font-size: 11px; }
-.recharts-default-tooltip { border: 1px solid var(--rule) !important; border-radius: 8px; color: var(--ink); }
-@media (max-width: 640px) {
-  main { padding: 20px 16px !important; }
-  main h1 { font-size: 24px; }
-  main > div > .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  main > div > .grid > section { grid-column: 1 / -1; }
-  main > div > .grid > .rounded-2xl { padding-right: 8px; }
-  main > div > .grid > .rounded-2xl > p:nth-child(2) { font-size: 24px; }
+
+@layer base {
+  * { @apply border-border; }
+  body { @apply bg-background font-sans text-[13px] text-foreground antialiased; }
+  :focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; }
 }
-button, a { transition: color .15s ease, background-color .15s ease, border-color .15s ease; }
-button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #23684f; outline-offset: 2px; }
+
+@layer components {
+  .card { @apply min-w-0 rounded-card border bg-surface p-5; }
+  .section-title { @apply text-[19px] font-medium leading-snug tracking-[-0.01em]; }
+  .page-title { @apply text-[38px] font-medium leading-tight tracking-[-0.02em] sm:text-[50px]; }
+  .label { @apply text-[11px] text-muted; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Hide native scrollbars everywhere; wheel, touch and keyboard scrolling still work. */
+* { scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; }
+
+/* Phone app feel. */
+@media (max-width: 767px) {
+  body { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
+  /* 16px stops iOS from zooming the page when a field is focused. */
+  input, select, textarea { font-size: 16px !important; }
+  .page-title { font-size: 28px; }
+  .card { padding: 1rem; border-radius: 1.125rem; }
+}

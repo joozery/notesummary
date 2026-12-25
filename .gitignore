@@ -8,3 +8,6 @@ dist/
 npm-debug.log*
 *.tsbuildinfo
 .moneyflow-git/
+.vercel
+.env*
+!.env.example
