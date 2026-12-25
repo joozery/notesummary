@@ -1,0 +1,10 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #f5f7f6; color: #182b27; font-family: Arial, "Noto Sans Thai", sans-serif; }
+button, input, select { font: inherit; }
+::-webkit-scrollbar { width: 8px; height: 8px; } ::-webkit-scrollbar-thumb { background: #29413a; border-radius: 8px; }
+.grid-bg { background: #f5f7f6; }
