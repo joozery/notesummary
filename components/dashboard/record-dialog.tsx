@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { inputStyles, Select, type Option } from "@/components/ui/controls";
 import { Dialog } from "@/components/ui/overlays";
 
-export type Input = { name: string; label: string; type?: "text" | "number" | "date" | "email" | "tel" | "password"; options?: readonly Option[]; value?: string | (() => string); required?: boolean; min?: number; step?: string };
+export type Input = { name: string; label: string; type?: "text" | "number" | "date" | "time" | "email" | "tel" | "password"; options?: readonly Option[]; value?: string | (() => string); required?: boolean; min?: number; step?: string };
 
 /** A button that opens a form dialog. Used by every "add" action. */
 export function RecordDialog({ trigger, title, description, inputs, onSubmit, renderTrigger }: {

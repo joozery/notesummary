@@ -14,14 +14,15 @@ async function target({ params }: Context) {
 
 export function POST(request: Request, context: Context) {
   return handle(async () => {
-    await requireUser();
+    const user = await requireUser();
     requireJson(request);
     const name = await target(context);
     const item = parse(name, await request.json().catch(() => null));
     const db = await getDb();
     const id = newId(prefix[name]);
-    await db.collection<{ _id: string }>(name).insertOne({ ...item, _id: id, createdAt: new Date() } as { _id: string });
-    return { ...item, id };
+    const audit = name === "transactions" ? { recordedBy: user.name, recordedByUserId: user.id, source: "WEB" } : {};
+    await db.collection<{ _id: string; [key: string]: unknown }>(name).insertOne({ ...item, ...audit, _id: id, createdAt: new Date() });
+    return { ...item, ...audit, id };
   });
 }
 

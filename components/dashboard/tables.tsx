@@ -20,13 +20,15 @@ export function TransactionTable({ title, rows, initialQuery }: { title: string;
     <DataTable title={title} rows={sorted} filename="moneyflow-transactions.csv" initialQuery={initialQuery} onDelete={(ids) => remove("transactions", ids)}
       mobile={(t) => (
         <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0"><p className="truncate font-medium">{t.note}</p><p className="label truncate">{t.business} · {shortDate(t.date)}</p></div>
+          <div className="min-w-0"><p className="truncate font-medium">{t.note}</p><p className="label truncate">{t.business} · {shortDate(t.date)}{t.time ? ` ${t.time}` : ""}{t.recordedBy ? ` · ลงโดย ${t.recordedBy}` : ""}</p></div>
           <div className="shrink-0 text-right"><p className="tabular-nums">{t.type === "INCOME" ? "+" : t.type === "EXPENSE" ? "−" : ""}{money(t.amount)}</p><p className="label">{txTypeText[t.type]}</p></div>
         </div>
       )}
       filter={{ label: "กรองประเภท", all: "ทุกประเภท", options: Object.values(txTypeText), value: (t) => txTypeText[t.type] }}
       fields={[
         { key: "date", header: "วันที่", value: (t) => t.date, cell: (t) => shortDate(t.date) },
+        { key: "time", header: "เวลา", value: (t) => t.time ?? "" },
+        { key: "recordedBy", header: "ผู้บันทึก", value: (t) => t.recordedBy ?? "ไม่ระบุ" },
         { key: "note", header: "รายละเอียด", value: (t) => t.note },
         { key: "business", header: "กิจการ", value: (t) => t.business },
         { key: "category", header: "หมวดหมู่", value: (t) => t.category },

@@ -59,7 +59,7 @@ function NavList({ items, mode, onNavigate, label }: { items: typeof allNav; mod
     <Nav.Root orientation="vertical" aria-label={label} className="w-full">
       <Nav.List className="flex flex-col gap-1">
         {items.map(({ href, label: name, icon: Icon }) => {
-          const active = pathname === href;
+          const active = pathname === href || (href !== "/" && pathname.startsWith(`${href}/`));
           const link = (
             <Nav.Link asChild active={active}>
               <Link

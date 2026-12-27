@@ -9,6 +9,7 @@ export function AddTransaction({ business = "ส่วนตัว", renderTrigg
     <RecordDialog renderTrigger={renderTrigger} trigger="เพิ่มรายการ" title="เพิ่มรายการเงิน" description="บันทึกรายรับ รายจ่าย หรือการโอนเงิน"
       inputs={[
         { name: "date", label: "วันที่", type: "date", value: () => isoDate() },
+        { name: "time", label: "เวลา", type: "time", value: () => { const now = new Date(); return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`; } },
         { name: "type", label: "ประเภท", options: [["INCOME", "รายรับ"], ["EXPENSE", "รายจ่าย"], ["TRANSFER", "โอนเงิน"]] },
         { name: "business", label: "กิจการ", options: businesses, value: business },
         { name: "category", label: "หมวดหมู่" },
@@ -16,7 +17,7 @@ export function AddTransaction({ business = "ส่วนตัว", renderTrigg
         { name: "account", label: "บัญชีรับ/จ่าย", options: accounts },
         { name: "note", label: "รายละเอียด" },
       ]}
-      onSubmit={(v) => add("transactions", { date: v.date, type: v.type as TxType, business: v.business, category: v.category, amount: Number(v.amount), account: v.account, note: v.note })}
+      onSubmit={(v) => add("transactions", { date: v.date, time: v.time, type: v.type as TxType, business: v.business, category: v.category, amount: Number(v.amount), account: v.account, note: v.note })}
     />
   );
 }
