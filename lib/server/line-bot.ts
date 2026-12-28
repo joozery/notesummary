@@ -626,8 +626,11 @@ async function handleText(lineUserId: string, text: string, replyToken: string, 
     if (updated) return reply(replyToken, confirmationMessage(updated.items, updated.reviewNote, origin, updated.businessOptions, updated.categoryOptions, updated.customerNameOptions));
   }
 
-  const waitingForLotteryName = pending && (pending.awaitingCustomerName || pending.items.some((item) => item.business === "หวย" && !item.customerName));
-  if (pending && waitingForLotteryName) {
+  const hasLotteryItem = pending?.items.some((item) => item.business === "หวย");
+  // While a lottery draft is pending, accept a bare name at any point in the
+  // review flow. LINE users may type a new name without first tapping the
+  // “other name” button, including short names such as “จู”.
+  if (pending && hasLotteryItem && command.length > 0) {
     const name = command.trim();
     if (name.length > 100) return reply(replyToken, confirmationMessage(pending.items, "ชื่อลูกค้าต้องไม่เกิน 100 ตัวอักษร ลองพิมพ์ชื่อใหม่ครับ", origin, pending.businessOptions, pending.categoryOptions, pending.customerNameOptions));
     const items = pending.items.map((item) => item.business === "หวย" ? { ...item, customerName: name, category: "" } : item);
