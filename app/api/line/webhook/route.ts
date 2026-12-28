@@ -25,11 +25,15 @@ export async function POST(request: Request) {
     try { payload = JSON.parse(raw) as Payload; } catch { throw new HttpError(400, "Webhook JSON ไม่ถูกต้อง"); }
     if (payload.events !== undefined && !Array.isArray(payload.events)) throw new HttpError(400, "Webhook events ไม่ถูกต้อง");
     // LINE also sends an empty events array when checking the webhook URL.
+    const forwardedHost = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+    const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ?? "https";
+    const publicOrigin = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/u, "")
+      ?? (forwardedHost ? `${forwardedProto}://${forwardedHost}` : new URL(request.url).origin);
     for (const event of payload.events ?? []) {
       const claim = await claimLineEvent(event);
       if (!claim.claimed) continue;
       try {
-        await processLineEvent(event);
+        await processLineEvent(event, publicOrigin);
       } catch (error) {
         await claim.collection.deleteOne({ _id: claim.id });
         console.error("LINE webhook event processing failed", error);

@@ -16,7 +16,14 @@ export function GET() {
     await requireUser("ADMIN");
     const config = await readSlipConfig();
     return {
-      accounts: config.accounts.map(({ id, bank, holderName, identifier, business, categories }) => ({ id, bank, holderName, identifierPreview: masked(identifier), business, categories: categories ?? [] })),
+      accounts: config.accounts.map(({ id, bank, holderName, identifier, business, businessOptions, categoriesByBusiness, categories }) => {
+        const legacyBusinesses = (categories ?? []).filter((category) => businesses.includes(category as typeof businesses[number]));
+        const options = [...new Set([...(businessOptions?.length ? businessOptions : [business]), ...legacyBusinesses])];
+        const legacyCategories = (categories ?? []).filter((category) => !businesses.includes(category as typeof businesses[number]));
+        const configured = categoriesByBusiness ?? (legacyCategories.length ? { [business]: legacyCategories } : {});
+        const clean = Object.fromEntries(Object.entries(configured).map(([name, values]) => [name, values.filter((category) => !businesses.includes(category as typeof businesses[number]))]));
+        return { id, bank, holderName, identifierPreview: masked(identifier), business, businessOptions: options, categoriesByBusiness: clean };
+      }),
       encryptionKeyConfigured: (process.env.LINE_CONFIG_ENCRYPTION_KEY?.trim().length ?? 0) >= 32,
       updatedAt: config.updatedAt?.toISOString() ?? null,
       updatedBy: config.updatedBy ?? null,
@@ -39,14 +46,22 @@ export function PUT(request: Request) {
       const bank = typeof value.bank === "string" ? value.bank.trim() : "";
       const holderName = typeof value.holderName === "string" ? value.holderName.trim() : "";
       const suppliedIdentifier = typeof value.identifier === "string" ? value.identifier.trim() : "";
-      const business = typeof value.business === "string" ? value.business : "";
-      const categories = Array.isArray(value.categories) ? [...new Set(value.categories.filter((category): category is string => typeof category === "string").map((category) => category.trim()).filter(Boolean))] : [];
+      const requestedBusinesses = Array.isArray(value.businessOptions) ? value.businessOptions : [value.business];
+      const businessOptions = [...new Set(requestedBusinesses.filter((business): business is string => typeof business === "string" && businesses.includes(business as typeof businesses[number])))];
+      const business = businessOptions[0] ?? "";
+      const rawCategories = value.categoriesByBusiness && typeof value.categoriesByBusiness === "object" ? value.categoriesByBusiness as Record<string, unknown> : {};
+      const categoriesByBusiness = Object.fromEntries(businessOptions.map((name) => {
+        const entries = Array.isArray(rawCategories[name]) ? rawCategories[name] as unknown[] : [];
+        const categories = [...new Set(entries.filter((category): category is string => typeof category === "string").map((category) => category.trim()).filter((category) => Boolean(category) && !businesses.includes(category as typeof businesses[number])))];
+        return [name, categories];
+      }));
       const id = typeof value.id === "string" && /^[a-zA-Z0-9-]{1,80}$/.test(value.id) ? value.id : randomBytes(10).toString("hex");
       const identifier = suppliedIdentifier || current.accounts.find((account) => account.id === id)?.identifier || "";
-      if (!bank || bank.length > 80 || !holderName || holderName.length > 100 || identifier.length < 4 || identifier.length > 100 || !businesses.includes(business as typeof businesses[number]) || categories.length > 10 || categories.some((category) => category.length > 40)) {
+      const invalidCategories = Object.values(categoriesByBusiness).some((categories) => categories.length > 10 || categories.some((category) => category.length > 40));
+      if (!bank || bank.length > 80 || !holderName || holderName.length > 100 || identifier.length < 4 || identifier.length > 100 || businessOptions.length === 0 || invalidCategories) {
         throw new BadRequest("กรุณาตรวจชื่อธนาคาร ชื่อบัญชี เลขบัญชี/พร้อมเพย์ และกิจการ");
       }
-      return { id, bank, holderName, identifier, business, categories };
+      return { id, bank, holderName, identifier, business, businessOptions, categoriesByBusiness };
     });
 
     const update: Record<string, unknown> = { accountsEncrypted: encryptSlipSecret(JSON.stringify(accounts)), updatedBy: user.name };

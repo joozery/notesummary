@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { inputStyles, Switch } from "@/components/ui/controls";
 import { PageTitle } from "./page-title";
 import Link from "next/link";
-import { ArrowRight, Link2, MessageCircle, ScanLine } from "lucide-react";
+import { ArrowRight, Eye, Link2, MessageCircle, ScanLine } from "lucide-react";
 
 export function SettingsPage() {
   const [settings, setSettings] = useState<{ workspace: string; remind: boolean } | null>(null);
@@ -38,6 +38,11 @@ export function SettingsPage() {
       <Link href="/settings/line-account" className="card mb-4 flex max-w-2xl items-center gap-3 transition-colors hover:bg-secondary/50">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-secondary"><Link2 size={18} /></span>
         <span className="min-w-0 flex-1"><span className="block text-sm font-medium">ผูกผู้ใช้กับ LINE</span><span className="mt-1 block text-xs text-muted">ระบุชื่อผู้บันทึก โดยใช้บัญชีรายรับรายจ่ายรวมชุดเดียวกัน</span></span>
+        <ArrowRight size={17} className="text-muted" />
+      </Link>
+      <Link href="/settings/line-preview" className="card mb-4 flex max-w-2xl items-center gap-3 transition-colors hover:bg-secondary/50">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-secondary"><Eye size={18} /></span>
+        <span className="min-w-0 flex-1"><span className="block text-sm font-medium">ตัวอย่างข้อความตอบกลับ LINE</span><span className="mt-1 block text-xs text-muted">ดูหน้าการ์ดและลองกดปุ่มก่อนเปลี่ยนบอทจริง</span></span>
         <ArrowRight size={17} className="text-muted" />
       </Link>
       <Link href="/settings/slip" className="card mb-4 flex max-w-2xl items-center gap-3 transition-colors hover:bg-secondary/50">

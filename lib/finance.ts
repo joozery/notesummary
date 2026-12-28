@@ -6,7 +6,7 @@ export type Customer = { id: string; name: string; email: string; phone: string 
 export type Schedule = { id: string; customer: string; amount: number; dueDate: string };
 export type ModuleRecord = { id: string; module: string; name: string; amount: number; date: string; note: string };
 
-export const businesses = ["เงินกู้", "ร้านยาง", "จำนำรถ", "คอนโด", "ร้านเช่าชุด", "ส่วนตัว"] as const;
+export const businesses = ["เงินกู้", "ร้านยาง", "จำนำรถ", "คอนโด", "ร้านเช่าชุด", "หวย", "ส่วนตัว"] as const;
 export const accounts = ["บัญชีธนาคารหลัก", "เงินสดหน้าร้าน"] as const;
 export const cycles = ["รายวัน", "รายสัปดาห์", "ทุก 15 วัน", "รายเดือน", "กำหนดเอง"] as const;
 export const txTypeText: Record<TxType, string> = { INCOME: "รายรับ", EXPENSE: "รายจ่าย", TRANSFER: "โอนเงิน" };

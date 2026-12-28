@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { inputStyles } from "@/components/ui/controls";
 import { PageTitle } from "./page-title";
 
-type Account = { id: string; bank: string; holderName: string; identifier: string; identifierPreview?: string; business: string; categories?: string[] };
+type Account = { id: string; bank: string; holderName: string; identifier: string; identifierPreview?: string; business: string; businessOptions?: string[]; categoriesByBusiness?: Record<string, string[]>; categories?: string[] };
 type Settings = { accounts: Account[]; encryptionKeyConfigured: boolean; updatedAt: string | null; updatedBy: string | null };
 
 export function SlipSettingsPage() {
@@ -27,7 +27,7 @@ export function SlipSettingsPage() {
     try {
       const result = await api<Settings>("/api/line/slip-settings");
       setSettings(result);
-      setAccounts(result.accounts.map((account) => ({ ...account, identifier: "" })));
+      setAccounts(result.accounts.map((account) => ({ ...account, identifier: "", businessOptions: account.businessOptions?.length ? account.businessOptions : [account.business], categoriesByBusiness: account.categoriesByBusiness ?? (account.categories?.length ? { [account.business]: account.categories } : {}) })));
     } catch (cause) { setError((cause as Error).message); }
     finally { setLoading(false); }
   }
@@ -44,7 +44,7 @@ export function SlipSettingsPage() {
     setError("");
     setNotice("");
     try {
-      await api("/api/line/slip-settings", "PUT", { accounts: accounts.map(({ id, bank, holderName, identifier, business, categories }) => ({ id, bank, holderName, identifier, business, categories })) });
+      await api("/api/line/slip-settings", "PUT", { accounts: accounts.map(({ id, bank, holderName, identifier, business, businessOptions, categoriesByBusiness }) => ({ id, bank, holderName, identifier, business: businessOptions?.[0] ?? business, businessOptions, categoriesByBusiness })) });
       setNotice("บันทึกการตั้งค่าแล้ว");
       await load();
     } catch (cause) { setError((cause as Error).message); }
@@ -83,7 +83,7 @@ export function SlipSettingsPage() {
       <section className="card space-y-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div><h2 className="section-title">บัญชีของกิจการ</h2><p className="mt-1 text-xs leading-5 text-muted">ใส่ชื่อบัญชีและเลขบัญชี/พร้อมเพย์ ระบบใช้ข้อมูลนี้หาว่าบัญชีเราอยู่ฝั่งผู้โอนหรือผู้รับ</p></div>
-          <Button type="button" variant="secondary" onClick={() => setAccounts((list) => [...list, { id: "", bank: "", holderName: "", identifier: "", business: businesses[0], categories: [] }])}><Plus size={15} /> เพิ่มบัญชี</Button>
+          <Button type="button" variant="secondary" onClick={() => setAccounts((list) => [...list, { id: "", bank: "", holderName: "", identifier: "", business: businesses[0], businessOptions: [businesses[0]], categoriesByBusiness: {} }])}><Plus size={15} /> เพิ่มบัญชี</Button>
         </div>
 
         {accounts.length === 0 && <p className="rounded-xl border border-dashed p-4 text-xs text-muted">ยังไม่มีบัญชี เพิ่มบัญชีที่ใช้รับหรือจ่ายเงินของกิจการเพื่อให้บอทช่วยแยกทิศทาง</p>}
@@ -95,11 +95,18 @@ export function SlipSettingsPage() {
               <input required={!account.id} minLength={4} value={account.identifier} onChange={(e) => updateAccount(index, { identifier: e.target.value })} placeholder={account.identifierPreview ? `บันทึกไว้แล้ว (${account.identifierPreview}) · เว้นว่างเพื่อคงค่าเดิม` : "กรอกเลขบัญชีหรือพร้อมเพย์อย่างน้อย 4 ตัว"} className={`${inputStyles} mt-1.5 font-mono`} />
               <span className="mt-1 block text-[11px] text-muted">กรอกเลขเต็มเพื่อช่วยจับคู่ให้แม่นขึ้น หรือใช้เลขท้าย 4 ตัวได้ แต่ระบบจะให้ความมั่นใจน้อยลง</span>
             </label>
-            <label className="block text-xs">กิจการ<select value={account.business} onChange={(e) => updateAccount(index, { business: e.target.value })} className={`${inputStyles} mt-1.5`}>{businesses.map((business) => <option key={business} value={business}>{business}</option>)}</select></label>
-            <label className="block text-xs sm:col-span-2">หมวดที่ใช้กับบัญชีนี้ (ถ้ามีหลายหมวด คั่นด้วยจุลภาค)
-              <input value={(account.categories ?? []).join(", ")} onChange={(e) => updateAccount(index, { categories: [...new Set(e.target.value.split(",").map((category) => category.trim()).filter(Boolean))] })} placeholder="เช่น ส่วนตัว, หวย" className={`${inputStyles} mt-1.5`} />
-              <span className="mt-1 block text-[11px] text-muted">ถ้าตั้งหลายหมวด บอทจะถามให้เลือกหมวดทุกครั้งก่อนบันทึกสลิป</span>
-            </label>
+            <fieldset className="space-y-2 sm:col-span-2"><legend className="text-xs">กิจการที่ใช้บัญชีนี้</legend><div className="flex flex-wrap gap-2">{businesses.map((business) => {
+              const selected = (account.businessOptions ?? [account.business]).includes(business);
+              return <label key={business} className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs ${selected ? "border-foreground bg-secondary" : "bg-surface"}`}><input type="checkbox" checked={selected} onChange={(event) => {
+                const current = account.businessOptions ?? [account.business];
+                if (!event.target.checked && current.length === 1) return;
+                const next = event.target.checked ? [...new Set([...current, business])] : current.filter((value) => value !== business);
+                updateAccount(index, { businessOptions: next, business: next[0] ?? "", categoriesByBusiness: Object.fromEntries(Object.entries(account.categoriesByBusiness ?? {}).filter(([name]) => next.includes(name))) });
+              }} />{business}</label>;
+            })}</div><span className="block text-[11px] text-muted">เลือกได้หลายกิจการถ้าบัญชีนี้ใช้ร่วมกัน บอทจะถามกิจการก่อนลงรายการ</span></fieldset>
+            {(account.businessOptions ?? [account.business]).map((business) => <label key={business} className="block text-xs">หมวดของกิจการ: {business}
+              <input value={(account.categoriesByBusiness?.[business] ?? []).join(", ")} onChange={(e) => updateAccount(index, { categoriesByBusiness: { ...(account.categoriesByBusiness ?? {}), [business]: [...new Set(e.target.value.split(",").map((category) => category.trim()).filter(Boolean))] } })} placeholder="ใส่หมวดคั่นด้วยจุลภาค เช่น ค่าข้าว, ค่าเดินทาง" className={`${inputStyles} mt-1.5`} />
+            </label>)}
           </div>
           <div className="mt-3 flex justify-end"><Button type="button" variant="ghost" onClick={() => setAccounts((list) => list.filter((_, i) => i !== index))}><Trash2 size={14} /> ลบบัญชีนี้</Button></div>
         </div>)}

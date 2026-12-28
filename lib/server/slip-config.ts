@@ -9,6 +9,8 @@ export type OwnedSlipAccount = {
   holderName: string;
   identifier: string;
   business: string;
+  businessOptions?: string[];
+  categoriesByBusiness?: Record<string, string[]>;
   categories?: string[];
 };
 

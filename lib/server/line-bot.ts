@@ -12,14 +12,17 @@ type LineUserLink = { _id: string; appUserId: string; appUserName: string; appUs
 type LinkCode = { _id: string; appUserId: string; appUserName: string; appUsername: string; appRole: string; createdAt: Date; expiresAt: Date };
 type StoredTransaction = { _id: string; slipFingerprint?: string; [key: string]: unknown };
 type DraftItem = { date: string; time: string; type: TransactionType | null; business: string; category: string; amount: number; account: string; note: string };
-type PendingDraft = { _id: string; pendingId: string; appUserId: string; recordedBy: string; items: DraftItem[]; reviewNote?: string; categoryOptions?: string[]; slipFingerprint?: string; createdAt: Date; expiresAt: Date };
+type PendingDraft = { _id: string; pendingId: string; appUserId: string; recordedBy: string; items: DraftItem[]; reviewNote?: string; businessOptions?: string[]; businessCategoryOptions?: Record<string, string[]>; categoryOptions?: string[]; slipFingerprint?: string; createdAt: Date; expiresAt: Date };
 export type LineEvent = {
   type?: string;
   webhookEventId?: string;
   replyToken?: string;
   source?: { type?: string; userId?: string };
   message?: { type?: string; id?: string; text?: string };
+  postback?: { data?: string };
 };
+
+type LineMessage = { type: "text"; text: string } | { type: "flex"; altText: string; contents: Record<string, unknown> };
 
 const lineCodeHash = (code: string) => createHash("sha256").update(code.trim().toUpperCase()).digest("hex");
 const norm = (value: string) => value.toLocaleLowerCase("th-TH").replace(/[\s\p{P}\p{S}]/gu, "");
@@ -53,6 +56,8 @@ function inferDate(text: string) {
 
 function detectType(text: string): TransactionType | null {
   const value = text.trim();
+  if (/(?:ถูกรางวัล|ถูกรางวัลหวย|ถูกหวย|ขายหวย|รับโพย)/u.test(value)) return "INCOME";
+  if (/หวย/u.test(value)) return "EXPENSE";
   // A named person who "จ่าย" is money paid to the account owner (income).
   if (/^(?:(?:พี่|น้อง|คุณ|นาย|นาง|ลูกค้า)\s*)?[\p{L}\p{N}]{1,20}\s*จ่าย/u.test(value) && !/^จ่าย/u.test(value)) return "INCOME";
   if (/(?:รายรับ|รายได้|เงินเดือน|รับเงิน|รับโอน|ขายได้|ได้ค่า)/u.test(value)) return "INCOME";
@@ -74,12 +79,13 @@ function inferBusiness(text: string) {
   if (/คอนโด|ห้องเช่า/u.test(text)) return "คอนโด";
   if (/เช่าชุด|ชุดเช่า/u.test(text)) return "ร้านเช่าชุด";
   if (/เงินกู้|ลูกหนี้|ดอกเบี้ย/u.test(text)) return "เงินกู้";
+  if (/(?:หวย|โพย|สลาก)/u.test(text)) return "หวย";
   return "ส่วนตัว";
 }
 
-async function existingCategories() {
-  const values = await (await getDb()).collection("transactions").distinct("category");
-  return values.filter((value): value is string => typeof value === "string" && value.trim().length > 0);
+async function existingCategories(business?: string) {
+  const values = await (await getDb()).collection("transactions").distinct("category", business ? { business } : {});
+  return values.filter((value): value is string => typeof value === "string" && value.trim().length > 0 && !businesses.includes(value.trim() as typeof businesses[number]));
 }
 
 function matchCategory(candidate: string, categories: string[]) {
@@ -143,7 +149,7 @@ async function getSlipOcrText(messageId: string, accessToken: string) {
   return recognizeSlip(bytes);
 }
 
-async function handleSlipImage(lineUserId: string, messageId: string, replyToken: string) {
+async function handleSlipImage(lineUserId: string, messageId: string, replyToken: string, origin?: string) {
   const db = await getDb();
   const user = await db.collection<LineUserLink>("line-user-links").findOne({ _id: lineUserId });
   if (!user) return reply(replyToken, "กรุณาผูก LINE กับบัญชี MoneyFlow ก่อนส่งสลิปครับ");
@@ -172,26 +178,35 @@ async function handleSlipImage(lineUserId: string, messageId: string, replyToken
   const fingerprint = createHash("sha256").update(norm(text)).digest("hex");
   const transactions = db.collection("transactions");
   if (await transactions.findOne({ slipFingerprint: fingerprint })) return reply(replyToken, "พบสลิปนี้ในรายการที่บันทึกแล้ว จึงไม่เริ่มรายการซ้ำครับ");
-  const categoryCandidate = type === "INCOME" ? "รับโอน" : type === "EXPENSE" ? "โอนจ่าย" : "โอนเงิน";
-  const categoryOptions = accountMatch?.account.categories ?? [];
-  const category = categoryOptions.length > 1 ? "รอเลือกหมวด" : categoryOptions[0] ?? matchCategory(categoryCandidate, await existingCategories());
+  const businessOptions = accountMatch?.account.businessOptions?.length ? accountMatch.account.businessOptions : accountMatch ? [accountMatch.account.business] : [inferBusiness(text)];
+  const business = businessOptions.length > 1 ? "รอเลือกกิจการ" : businessOptions[0];
+  const businessCategoryOptions = accountMatch?.account.categoriesByBusiness ?? {};
+  const categoryOptions = business === "รอเลือกกิจการ" ? [] : (businessCategoryOptions[business]?.length ? businessCategoryOptions[business] : await existingCategories(business));
+  const category = business === "รอเลือกกิจการ" || categoryOptions.length !== 1 ? "รอเลือกหมวด" : categoryOptions[0];
   const item: DraftItem = {
     date: now.date, time: now.time, type,
-    business: accountMatch?.account.business ?? "ส่วนตัว",
+    business,
     category,
     amount,
     account: accountMatch ? `${accountMatch.account.bank} · ${accountMatch.account.holderName}` : "บัญชีธนาคารหลัก",
     note: "บันทึกจากสลิปโอนเงิน" + (accountMatch ? ` · ${accountMatch.account.holderName}` : ""),
   };
   const reviewNote = conflictingAccounts
-    ? "พบข้อมูลบัญชีของเราทั้งฝั่งผู้โอนและผู้รับ อาจเป็นการโอนระหว่างบัญชีหรืออ่านสลิปคลาดเคลื่อน จึงไม่เดาว่าเป็นรายรับ/รายจ่าย กรุณาตรวจและเลือกประเภทเอง"
+    ? "พบข้อมูลบัญชีของเราทั้งฝั่งผู้โอนและผู้รับ กรุณาตรวจสอบประเภทก่อน"
+    : businessOptions.length > 1
+    ? `บัญชีนี้ใช้หลายกิจการ: ${businessOptions.join(", ")}`
     : categoryOptions.length > 1
-    ? `บัญชีนี้ตั้งไว้หลายหมวด: ${categoryOptions.join(", ")}`
+    ? `กิจการนี้มีหลายหมวด: ${categoryOptions.join(", ")}`
     : accountMatch
-    ? `คาดว่าเป็น${accountMatch.side === "receiver" ? "รายรับ" : "รายจ่าย"} · จับคู่บัญชี ${accountMatch.account.holderName} (${accountMatch.account.bank}) กับฝั่ง${accountMatch.side === "receiver" ? "ผู้รับ" : "ผู้โอน"} · ${accountMatch.strongNumberMatch ? "เลขบัญชีตรงและมีป้ายฝั่ง · ความมั่นใจสูง" : accountMatch.matchedByNumber ? "เลขบัญชีบางส่วนตรงและมีป้ายฝั่ง · ความมั่นใจปานกลาง" : "ชื่อบัญชีและป้ายฝั่งตรงกัน · ความมั่นใจปานกลาง"}`
-    : "ยังจับคู่บัญชีของกิจการกับฝั่งผู้โอน/ผู้รับไม่ได้ จึงยังไม่ระบุรายรับหรือรายจ่าย กรุณาตั้งค่าบัญชีของกิจการหรือเลือกประเภทก่อน";
-  await savePending(lineUserId, user, [item], { reviewNote, ...(categoryOptions.length > 1 ? { categoryOptions } : {}), slipFingerprint: fingerprint });
-  return reply(replyToken, confirmationPrompt([item], reviewNote));
+    ? `จับคู่บัญชี ${accountMatch.account.holderName} (${accountMatch.account.bank}) กับฝั่ง${accountMatch.side === "receiver" ? "ผู้รับ" : "ผู้โอน"}`
+    : "ยังจับคู่บัญชีกับฝั่งผู้โอน/ผู้รับไม่ได้ กรุณาตรวจสอบประเภทก่อน";
+  await savePending(lineUserId, user, [item], {
+    reviewNote,
+    ...(businessOptions.length > 1 ? { businessOptions, businessCategoryOptions } : {}),
+    ...(categoryOptions.length > 1 ? { categoryOptions } : {}),
+    slipFingerprint: fingerprint,
+  });
+  return reply(replyToken, confirmationMessage([item], reviewNote, origin, businessOptions.length > 1 ? businessOptions : undefined, categoryOptions.length > 1 ? categoryOptions : undefined));
 }
 
 async function parseMessage(text: string): Promise<DraftItem[]> {
@@ -201,7 +216,6 @@ async function parseMessage(text: string): Promise<DraftItem[]> {
     .replace(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g, " ")
     .replace(/เมื่อวาน|วันนี้|เมื่อเช้า|เมื่อคืน/gu, " ")
     .replace(/\b([01]?\d|2[0-3]):[0-5]\d\b/g, " ");
-  const categories = await existingCategories();
   const items: DraftItem[] = [];
   const amountPattern = /([^0-9]+?)(\d[\d,]*(?:\.\d{1,2})?)(?:\s*(?:บาท|฿))?/gu;
 
@@ -211,12 +225,15 @@ async function parseMessage(text: string): Promise<DraftItem[]> {
       const description = (match[1] ?? "").trim();
       const amount = Number((match[2] ?? "").replace(/,/g, ""));
       if (!description || !Number.isFinite(amount)) continue;
-      const categoryCandidate = categoryText(description) || description;
       const business = inferBusiness(description);
+      const type = detectType(description) ?? detectType(line);
+      const rawCategoryCandidate = categoryText(description) || description;
+      const categoryCandidate = norm(rawCategoryCandidate) === norm(business) ? business === "หวย" ? type === "INCOME" ? "ขายหวย" : "ซื้อหวย" : "ทั่วไป" : rawCategoryCandidate;
+      const categories = await existingCategories(business);
       items.push({
         date: datetime.date,
         time: datetime.time,
-        type: detectType(description) ?? detectType(line),
+        type,
         business: businesses.includes(business as typeof businesses[number]) ? business : "ส่วนตัว",
         category: matchCategory(categoryCandidate, categories) || categoryCandidate,
         amount,
@@ -240,22 +257,102 @@ function summary(items: DraftItem[]) {
   }).join("\n");
 }
 
-function confirmationPrompt(items: DraftItem[], reviewNote?: string) {
+function confirmationText(items: DraftItem[], reviewNote?: string) {
   const missingType = items.some((item) => !item.type);
+  const missingBusiness = items.some((item) => item.business === "รอเลือกกิจการ");
   const missingCategory = items.some((item) => item.category === "รอเลือกหมวด");
+  if (missingBusiness) return summary(items) + (reviewNote ? "\n\n🔎 " + reviewNote : "") + '\n\nบัญชีนี้ใช้หลายกิจการ ตอบ "กิจการ <ชื่อกิจการ>" เพื่อเลือกก่อนครับ';
   if (missingCategory) return summary(items) + (reviewNote ? "\n\n🔎 " + reviewNote : "") + '\n\nกรุณาตอบ "หมวด <ชื่อหมวด>" ก่อนยืนยัน';
   return summary(items) + (reviewNote ? "\n\n🔎 " + reviewNote : "") + "\n\n" + (missingType
     ? 'ประเภทยังไม่ชัด ตอบ "รายรับ" หรือ "รายจ่าย" ก่อน'
     : 'ถ้าถูกต้องตอบ "ยืนยัน"') + '; แก้ได้ด้วย "เปลี่ยนเป็นรายรับ", "เปลี่ยนเป็นรายจ่าย", "แก้หมวด <ชื่อหมวด>", "แก้ยอด <จำนวน>" หรือ "ยกเลิก"';
 }
 
-async function reply(replyToken: string, text: string) {
+function postback(label: string, text: string) {
+  return { type: "postback", label, data: text, displayText: text };
+}
+
+function confirmationFlex(items: DraftItem[], reviewNote: string | undefined, origin: string, businessOptions?: string[], categoryOptions?: string[]): LineMessage {
+  const first = items[0];
+  const needsBusiness = items.some((item) => item.business === "รอเลือกกิจการ");
+  const needsCategory = items.some((item) => item.category === "รอเลือกหมวด");
+  const needsType = items.some((item) => !item.type);
+  const assetUrl = origin.replace(/\/$/u, "") + "/images/money-flow-chick-banner.png";
+  const row = (label: string, value: string) => ({ type: "box", layout: "horizontal", spacing: "md", paddingAll: "sm", contents: [
+    { type: "text", text: label, size: "sm", weight: "bold", color: "#57290F", flex: 2 },
+    { type: "text", text: value, size: "sm", color: "#4A3A31", flex: 5, wrap: true },
+  ] });
+  const button = (label: string, data: string, color: string, style: "primary" | "secondary" = "secondary") => ({
+    type: "button", style, height: "sm", color, flex: 1, action: postback(label, data),
+  });
+  const buttonRow = (left: Record<string, unknown>, right: Record<string, unknown>) => ({ type: "box", layout: "horizontal", spacing: "sm", contents: [left, right] });
+  const footerButtons = needsBusiness
+    ? (businessOptions ?? []).slice(0, 12).map((name) => button(name, `กิจการ ${name}`, "#FFF3CE"))
+    : needsCategory
+      ? (categoryOptions ?? []).slice(0, 12).map((name) => button(name, `หมวด ${name}`, "#FFF3CE"))
+      : needsType
+        ? [
+            buttonRow(button("เลือกเป็นรายรับ", "รายรับ", "#54BD75", "primary"), button("เลือกเป็นรายจ่าย", "รายจ่าย", "#FA7462", "primary")),
+            buttonRow(button("เปลี่ยนหมวด", "แก้หมวด", "#FFF3CE"), button("เปลี่ยนกิจการ", "แก้กิจการ", "#FFF3CE")),
+            buttonRow(button("แก้ยอด", "แก้ยอด", "#FFF3CE"), button("ยกเลิก", "ยกเลิก", "#FFCBD0")),
+          ]
+      : [
+          button("ยืนยันและบันทึก", "ยืนยัน", "#FFDC43", "primary"),
+          buttonRow(button("เปลี่ยนหมวด", "แก้หมวด", "#FFF3CE"), button(first.type === "INCOME" ? "เปลี่ยนเป็นรายจ่าย" : "เปลี่ยนเป็นรายรับ", first.type === "INCOME" ? "เปลี่ยนเป็นรายจ่าย" : "เปลี่ยนเป็นรายรับ", "#FFF3CE")),
+          buttonRow(button("เปลี่ยนกิจการ", "แก้กิจการ", "#FFF3CE"), button("แก้ยอด", "แก้ยอด", "#FFF3CE")),
+          button("ยกเลิก", "ยกเลิก", "#FFCBD0"),
+        ];
+  const typeText = first.type === "INCOME" ? "รายรับ" : first.type === "EXPENSE" ? "รายจ่าย" : "เลือกประเภทรายการ";
+  const bodyContents: Record<string, unknown>[] = [
+    { type: "text", text: "Money Flow", size: "lg", weight: "bold", color: "#57290F" },
+    { type: "text", text: "ตรวจสอบก่อนบันทึก", size: "xs", color: "#8B5E24", margin: "xs" },
+    { type: "separator", color: "#F2E4C4", margin: "md" },
+    { type: "box", layout: "horizontal", flex: 0, contents: [{ type: "box", layout: "horizontal", backgroundColor: first.type === "INCOME" ? "#54BD75" : "#FA7462", cornerRadius: "xl", paddingStart: "md", paddingEnd: "md", paddingTop: "xs", paddingBottom: "xs", contents: [{ type: "text", text: typeText, size: "sm", weight: "bold", color: "#FFFFFF", align: "center" }] }] },
+    { type: "text", text: `${first.date} · ${first.time}`, size: "xs", color: "#737373", margin: "md", wrap: true },
+    { type: "box", layout: "horizontal", alignItems: "center", spacing: "sm", margin: "md", paddingBottom: "md", contents: [
+      { type: "text", text: "🍚", size: "xxl", flex: 0 },
+      { type: "text", text: first.category, size: "lg", weight: "bold", color: "#57290F", flex: 1, wrap: true },
+      { type: "text", text: `฿${formatAmount(first.amount)}`, size: "xl", weight: "bold", color: "#57290F", align: "end", flex: 0, wrap: true },
+    ] },
+    { type: "separator", color: "#DFC5B4" },
+    row("กิจการ", first.business),
+    row("บัญชี", first.account),
+  ];
+  if (items.length > 1) bodyContents.splice(1, 0, { type: "text", text: `รวม ${items.length} รายการ`, size: "xs", color: "#737373", margin: "sm" });
+  if (reviewNote) bodyContents.push({ type: "text", text: `🔎 ${reviewNote}`, size: "xs", color: "#8B5E24", wrap: true, margin: "md" });
+  return {
+    type: "flex",
+    altText: `ตรวจสอบ${typeText} ${first.category} ${formatAmount(first.amount)} บาท ก่อนบันทึก`,
+    contents: {
+      type: "bubble", size: "mega", styles: { body: { backgroundColor: "#FFFFFF" }, footer: { backgroundColor: "#FFFFFF" } },
+      hero: { type: "image", url: assetUrl, size: "full", aspectRatio: "3:1", aspectMode: "cover" },
+      body: { type: "box", layout: "vertical", paddingAll: "lg", spacing: "none", contents: bodyContents },
+      footer: { type: "box", layout: "vertical", spacing: "sm", paddingStart: "lg", paddingEnd: "lg", paddingBottom: "lg", contents: footerButtons },
+    },
+  };
+}
+
+function confirmationMessage(items: DraftItem[], reviewNote: string | undefined, origin?: string, businessOptions?: string[], categoryOptions?: string[]): string | LineMessage {
+  return origin ? confirmationFlex(items, reviewNote, origin, businessOptions, categoryOptions) : confirmationText(items, reviewNote);
+}
+
+function choiceFlex(title: string, options: string[], prefix: string): LineMessage {
+  return {
+    type: "flex", altText: title,
+    contents: { type: "bubble", size: "kilo", body: { type: "box", layout: "vertical", spacing: "sm", contents: [
+      { type: "text", text: title, weight: "bold", size: "md", color: "#57290F", wrap: true },
+      ...options.slice(0, 12).map((option) => ({ type: "button", style: "secondary", height: "sm", color: "#FFF3CE", action: postback(option, `${prefix} ${option}`) })),
+    ] } },
+  };
+}
+
+async function reply(replyToken: string, message: string | LineMessage) {
   const token = (await readLineConfig()).accessToken;
   if (!token) throw new Error("LINE Channel Access Token is not configured");
   const response = await fetch("https://api.line.me/v2/bot/message/reply", {
     method: "POST",
     headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-    body: JSON.stringify({ replyToken, messages: [{ type: "text", text: text.slice(0, 4900) }] }),
+    body: JSON.stringify({ replyToken, messages: [typeof message === "string" ? { type: "text", text: message.slice(0, 4900) } : message] }),
     cache: "no-store",
     signal: AbortSignal.timeout(10_000),
   });
@@ -296,7 +393,7 @@ async function bindLineUser(lineUserId: string, code: string, replyToken: string
   await reply(replyToken, "ผูก LINE กับบัญชี MoneyFlow ของ " + consumed.appUserName + " แล้ว รายการที่ยืนยันจาก LINE จะลงบัญชีรวมและแสดงชื่อผู้บันทึกครับ");
 }
 
-async function savePending(lineUserId: string, user: LineUserLink, items: DraftItem[], extra?: { reviewNote?: string; categoryOptions?: string[]; slipFingerprint?: string }) {
+async function savePending(lineUserId: string, user: LineUserLink, items: DraftItem[], extra?: { reviewNote?: string; businessOptions?: string[]; businessCategoryOptions?: Record<string, string[]>; categoryOptions?: string[]; slipFingerprint?: string }) {
   const db = await getDb();
   const pendingId = randomBytes(12).toString("hex");
   const update: { $set: Record<string, unknown>; $unset?: Record<string, ""> } = { $set: {
@@ -308,18 +405,21 @@ async function savePending(lineUserId: string, user: LineUserLink, items: DraftI
     expiresAt: new Date(Date.now() + 30 * 60_000),
     ...(extra ?? {}),
   } };
-  if (!extra) update.$unset = { reviewNote: "", categoryOptions: "", slipFingerprint: "" };
+  if (!extra) update.$unset = { reviewNote: "", businessOptions: "", businessCategoryOptions: "", categoryOptions: "", slipFingerprint: "" };
   await db.collection<PendingDraft>("line-pending-transactions").updateOne({ _id: lineUserId }, update, { upsert: true });
 }
 
 const pendingMetadata = (pending: PendingDraft) => ({
   ...(pending.reviewNote ? { reviewNote: pending.reviewNote } : {}),
+  ...(pending.businessOptions ? { businessOptions: pending.businessOptions } : {}),
+  ...(pending.businessCategoryOptions ? { businessCategoryOptions: pending.businessCategoryOptions } : {}),
   ...(pending.categoryOptions ? { categoryOptions: pending.categoryOptions } : {}),
   ...(pending.slipFingerprint ? { slipFingerprint: pending.slipFingerprint } : {}),
 });
 
-async function confirmPending(lineUserId: string, pending: PendingDraft): Promise<"saved" | "missing-type" | "missing-category" | "duplicate"> {
+async function confirmPending(lineUserId: string, pending: PendingDraft): Promise<"saved" | "missing-type" | "missing-business" | "missing-category" | "duplicate"> {
   if (pending.items.some((item) => !item.type)) return "missing-type";
+  if (pending.items.some((item) => item.business === "รอเลือกกิจการ")) return "missing-business";
   if (pending.items.some((item) => item.category === "รอเลือกหมวด")) return "missing-category";
   const transactions = (await getDb()).collection<StoredTransaction>("transactions");
   if (pending.slipFingerprint) {
@@ -349,7 +449,7 @@ async function confirmPending(lineUserId: string, pending: PendingDraft): Promis
   return "saved";
 }
 
-async function handleText(lineUserId: string, text: string, replyToken: string) {
+async function handleText(lineUserId: string, text: string, replyToken: string, origin?: string) {
   const linkCommand = text.trim().match(/^ผูก(?:บัญชี)?\s+([A-Z0-9]{6,12})$/iu);
   if (linkCommand) return bindLineUser(lineUserId, linkCommand[1], replyToken);
 
@@ -371,6 +471,7 @@ async function handleText(lineUserId: string, text: string, replyToken: string) 
   }
   if (pending && /^(?:ยืนยัน|ใช่|ตกลง|บันทึก)$/u.test(command)) {
     const saved = await confirmPending(lineUserId, pending);
+    if (saved === "missing-business") return reply(replyToken, 'ยังไม่ได้เลือกกิจการ ตอบ "กิจการ <ชื่อกิจการ>" ก่อนครับ');
     if (saved === "missing-category") return reply(replyToken, 'ยังไม่ได้เลือกหมวด ตอบ "หมวด <ชื่อหมวด>" ก่อนครับ');
     if (saved === "missing-type") return reply(replyToken, 'ยังมีรายการที่ไม่ทราบว่าเป็นรายรับหรือรายจ่าย ตอบ "รายรับ" หรือ "รายจ่าย" ก่อนครับ');
     if (saved === "duplicate") {
@@ -379,17 +480,25 @@ async function handleText(lineUserId: string, text: string, replyToken: string) 
     }
     return reply(replyToken, "บันทึก " + pending.items.length + " รายการแล้ว ลงโดย " + user.appUserName + " ครับ");
   }
+  if (pending && /^(?:แก้หมวด|เปลี่ยนหมวด)$/u.test(command)) {
+    const configured = pending.businessCategoryOptions?.[pending.items[0]?.business] ?? [];
+    const categories = pending.categoryOptions?.length ? pending.categoryOptions : configured.length ? configured : await existingCategories(pending.items[0]?.business);
+    if (!categories.length) return reply(replyToken, 'ยังไม่มีหมวดที่ตั้งไว้ พิมพ์ "แก้หมวด <ชื่อหมวด>" เพื่อระบุหมวดใหม่ได้ครับ');
+    return reply(replyToken, choiceFlex("เลือกหมวด", categories, "หมวด"));
+  }
+  if (pending && /^(?:แก้กิจการ|เปลี่ยนกิจการ)$/u.test(command)) return reply(replyToken, choiceFlex("เลือกกิจการ", [...businesses], "กิจการ"));
+  if (pending && /^แก้ยอด$/u.test(command)) return reply(replyToken, 'พิมพ์ยอดใหม่ เช่น "แก้ยอด 350" ครับ');
   if (pending && /^(?:รายรับ|เป็นรายรับ|เปลี่ยนเป็นรายรับ|แก้เป็นรายรับ)$/u.test(command)) {
     const items = pending.items.map((item) => ({ ...item, type: "INCOME" as const }));
     await savePending(lineUserId, user, items, pendingMetadata(pending));
     const updated = await pendingCollection.findOne({ _id: lineUserId });
-    if (updated) return reply(replyToken, confirmationPrompt(updated.items));
+    if (updated) return reply(replyToken, confirmationMessage(updated.items, updated.reviewNote, origin, updated.businessOptions, updated.categoryOptions));
   }
   if (pending && /^(?:รายจ่าย|เป็นรายจ่าย|เปลี่ยนเป็นรายจ่าย|แก้เป็นรายจ่าย)$/u.test(command)) {
     const items = pending.items.map((item) => ({ ...item, type: "EXPENSE" as const }));
     await savePending(lineUserId, user, items, pendingMetadata(pending));
     const updated = await pendingCollection.findOne({ _id: lineUserId });
-    if (updated) return reply(replyToken, confirmationPrompt(updated.items));
+    if (updated) return reply(replyToken, confirmationMessage(updated.items, updated.reviewNote, origin, updated.businessOptions, updated.categoryOptions));
   }
   const itemTypeChange = pending && command.match(/^แก้รายการ\s*(\d+)\s*(?:เป็น\s*)?(รายรับ|รายจ่าย)$/u);
   if (pending && itemTypeChange) {
@@ -399,22 +508,42 @@ async function handleText(lineUserId: string, text: string, replyToken: string) 
     const items = pending.items.map((item, itemIndex) => itemIndex === index ? { ...item, type } : item);
     await savePending(lineUserId, user, items, pendingMetadata(pending));
     const updated = await pendingCollection.findOne({ _id: lineUserId });
-    if (updated) return reply(replyToken, confirmationPrompt(updated.items));
+    if (updated) return reply(replyToken, confirmationMessage(updated.items, updated.reviewNote, origin, updated.businessOptions, updated.categoryOptions));
   }
-  const directCategory = pending?.categoryOptions?.length ? command.match(/^หมวด\s+(.+)$/u) : null;
+  const directBusiness = pending ? command.match(/^กิจการ\s+(.+)$/u) : null;
+  if (pending && directBusiness) {
+    const allowed = pending.items.some((item) => item.business === "รอเลือกกิจการ") ? pending.businessOptions ?? [] : [...businesses];
+    const selected = allowed.find((business) => norm(business) === norm(directBusiness[1].trim()));
+    if (!selected) return reply(replyToken, "กิจการที่เลือกได้: " + allowed.join(", "));
+    const configuredCategories = pending.businessCategoryOptions?.[selected] ?? [];
+    const categories = configuredCategories.length ? configuredCategories : await existingCategories(selected);
+    const oldCategory = pending.items[0]?.category;
+    const category = oldCategory !== "รอเลือกหมวด" && categories.some((name) => norm(name) === norm(oldCategory))
+      ? oldCategory : categories.length === 1 ? categories[0] : "รอเลือกหมวด";
+    const items = pending.items.map((item) => ({ ...item, business: selected, category }));
+    const reviewNote = category === "รอเลือกหมวด" ? `กิจการ ${selected} มีหมวดให้เลือก: ${categories.join(", ")}` : `เลือกกิจการ ${selected}`;
+    await savePending(lineUserId, user, items, { reviewNote, businessOptions: [], businessCategoryOptions: pending.businessCategoryOptions ?? {}, categoryOptions: category === "รอเลือกหมวด" ? categories : [], ...(pending.slipFingerprint ? { slipFingerprint: pending.slipFingerprint } : {}) });
+    const updated = await pendingCollection.findOne({ _id: lineUserId });
+    if (updated) return reply(replyToken, confirmationMessage(updated.items, updated.reviewNote, origin, updated.businessOptions, updated.categoryOptions));
+  }
+  const directCategory = pending ? command.match(/^หมวด\s+(.+)$/u) : null;
   if (pending && directCategory) {
-    const selected = pending.categoryOptions?.find((category) => norm(category) === norm(directCategory[1].trim()));
-    if (!selected) return reply(replyToken, "หมวดที่เลือกได้: " + pending.categoryOptions?.join(", "));
+    const requested = directCategory[1].trim();
+    const configuredCategories = pending.businessCategoryOptions?.[pending.items[0]?.business] ?? [];
+    const allowedCategories = pending.categoryOptions?.length ? pending.categoryOptions : configuredCategories.length ? configuredCategories : await existingCategories(pending.items[0]?.business);
+    const selected = pending.items.some((item) => item.category === "รอเลือกหมวด") && !allowedCategories.length
+      ? requested : allowedCategories.find((category) => norm(category) === norm(requested));
+    if (!selected) return reply(replyToken, "หมวดที่เลือกได้: " + allowedCategories.join(", "));
     const items = pending.items.map((item) => ({ ...item, category: selected }));
     await savePending(lineUserId, user, items, pendingMetadata(pending));
     const updated = await pendingCollection.findOne({ _id: lineUserId });
-    if (updated) return reply(replyToken, confirmationPrompt(updated.items));
+    if (updated) return reply(replyToken, confirmationMessage(updated.items, updated.reviewNote, origin, updated.businessOptions, updated.categoryOptions));
   }  const categoryChange = pending && command.match(/^(?:แก้|เปลี่ยน)(?:หมวด|หมวดหมู่)(?:เป็น)?\s*[:：]?\s*(.+)$/u);
   if (pending && categoryChange) {
     const items = pending.items.map((item) => ({ ...item, category: categoryChange[1].trim() }));
     await savePending(lineUserId, user, items, pendingMetadata(pending));
     const updated = await pendingCollection.findOne({ _id: lineUserId });
-    if (updated) return reply(replyToken, confirmationPrompt(updated.items));
+    if (updated) return reply(replyToken, confirmationMessage(updated.items, updated.reviewNote, origin, updated.businessOptions, updated.categoryOptions));
   }
   const amountChange = pending && command.match(/^แก้ยอด\s*([\d,]+(?:\.\d{1,2})?)$/u);
   if (pending && amountChange && pending.items.length === 1) {
@@ -422,7 +551,7 @@ async function handleText(lineUserId: string, text: string, replyToken: string) 
     const items = [{ ...pending.items[0], amount }];
     await savePending(lineUserId, user, items, pendingMetadata(pending));
     const updated = await pendingCollection.findOne({ _id: lineUserId });
-    if (updated) return reply(replyToken, confirmationPrompt(updated.items));
+    if (updated) return reply(replyToken, confirmationMessage(updated.items, updated.reviewNote, origin, updated.businessOptions, updated.categoryOptions));
   }
   const itemAmountChange = pending && command.match(/^แก้รายการ\s*(\d+)\s*ยอด\s*([\d,]+(?:\.\d{1,2})?)$/u);
   if (pending && itemAmountChange) {
@@ -432,7 +561,7 @@ async function handleText(lineUserId: string, text: string, replyToken: string) 
     const items = pending.items.map((item, itemIndex) => itemIndex === index ? { ...item, amount } : item);
     await savePending(lineUserId, user, items, pendingMetadata(pending));
     const updated = await pendingCollection.findOne({ _id: lineUserId });
-    if (updated) return reply(replyToken, confirmationPrompt(updated.items));
+    if (updated) return reply(replyToken, confirmationMessage(updated.items, updated.reviewNote, origin, updated.businessOptions, updated.categoryOptions));
   }
 
   const items = await parseMessage(text);
@@ -441,26 +570,30 @@ async function handleText(lineUserId: string, text: string, replyToken: string) 
     return reply(replyToken, 'ส่งชื่อรายการพร้อมจำนวนเงิน เช่น "รายจ่าย ค่ายาง 500" หรือ "พี่บีจ่ายหวย 5000" ครับ');
   }
   await savePending(lineUserId, user, items);
-  return reply(replyToken, confirmationPrompt(items));
+  return reply(replyToken, confirmationMessage(items, undefined, origin));
 }
 
-export async function processLineEvent(event: LineEvent) {
+export async function processLineEvent(event: LineEvent, origin?: string) {
   if (!event.replyToken || event.source?.type !== "user" || !event.source.userId) return;
   const lineUserId = event.source.userId;
   if (event.type === "follow") {
     await reply(event.replyToken, "ยินดีต้อนรับครับ หากต้องการให้ระบบรู้ว่าใครเป็นผู้บันทึก ให้ผูก LINE จากหน้า MoneyFlow ก่อน");
     return;
   }
+  if (event.type === "postback" && typeof event.postback?.data === "string") {
+    await handleText(lineUserId, event.postback.data, event.replyToken, origin);
+    return;
+  }
   if (event.type !== "message") return;
   if (event.message?.type === "image" && typeof event.message.id === "string") {
-    await handleSlipImage(lineUserId, event.message.id, event.replyToken);
+    await handleSlipImage(lineUserId, event.message.id, event.replyToken, origin);
     return;
   }
   if (event.message?.type !== "text" || typeof event.message.text !== "string") {
     await reply(event.replyToken, "ส่งข้อความบันทึกรายการหรือภาพสลิปโอนเงินที่ชัดเจนได้ครับ");
     return;
   }
-  await handleText(lineUserId, event.message.text, event.replyToken);
+  await handleText(lineUserId, event.message.text, event.replyToken, origin);
 }
 
 export async function claimLineEvent(event: LineEvent) {
