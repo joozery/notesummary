@@ -1,7 +1,7 @@
 export type LoanStatus = "ACTIVE" | "DUE_SOON" | "OVERDUE" | "PAID";
 export type Loan = { id: string; customer: string; phone: string; principal: number; interestRate: number; installments: number; paid: number; dueDate: string; cycle: string; status: LoanStatus; responsible: string };
 export type TxType = "INCOME" | "EXPENSE" | "TRANSFER";
-export type Transaction = { id: string; date: string; time?: string; type: TxType; business: string; category: string; amount: number; account: string; note: string; recordedBy?: string; source?: "WEB" | "LINE" };
+export type Transaction = { id: string; date: string; time?: string; type: TxType; business: string; category: string; customerName?: string; amount: number; account: string; note: string; recordedBy?: string; source?: "WEB" | "LINE" };
 export type Customer = { id: string; name: string; email: string; phone: string };
 export type Schedule = { id: string; customer: string; amount: number; dueDate: string };
 export type ModuleRecord = { id: string; module: string; name: string; amount: number; date: string; note: string };

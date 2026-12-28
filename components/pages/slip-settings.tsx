@@ -104,9 +104,11 @@ export function SlipSettingsPage() {
                 updateAccount(index, { businessOptions: next, business: next[0] ?? "", categoriesByBusiness: Object.fromEntries(Object.entries(account.categoriesByBusiness ?? {}).filter(([name]) => next.includes(name))) });
               }} />{business}</label>;
             })}</div><span className="block text-[11px] text-muted">เลือกได้หลายกิจการถ้าบัญชีนี้ใช้ร่วมกัน บอทจะถามกิจการก่อนลงรายการ</span></fieldset>
-            {(account.businessOptions ?? [account.business]).map((business) => <label key={business} className="block text-xs">หมวดของกิจการ: {business}
-              <input value={(account.categoriesByBusiness?.[business] ?? []).join(", ")} onChange={(e) => updateAccount(index, { categoriesByBusiness: { ...(account.categoriesByBusiness ?? {}), [business]: [...new Set(e.target.value.split(",").map((category) => category.trim()).filter(Boolean))] } })} placeholder="ใส่หมวดคั่นด้วยจุลภาค เช่น ค่าข้าว, ค่าเดินทาง" className={`${inputStyles} mt-1.5`} />
-            </label>)}
+            {(account.businessOptions ?? [account.business]).map((business) => business === "หวย"
+              ? <p key={business} className="rounded-xl border border-dashed p-3 text-xs leading-5 text-muted">กิจการหวยจะเลือกชื่อลูกค้าในรายการ LINE แทนหมวดหมู่</p>
+              : <label key={business} className="block text-xs">หมวดของกิจการ: {business}
+                  <input value={(account.categoriesByBusiness?.[business] ?? []).join(", ")} onChange={(e) => updateAccount(index, { categoriesByBusiness: { ...(account.categoriesByBusiness ?? {}), [business]: [...new Set(e.target.value.split(",").map((category) => category.trim()).filter(Boolean))] } })} placeholder="ใส่หมวดคั่นด้วยจุลภาค เช่น ค่าข้าว, ค่าเดินทาง" className={`${inputStyles} mt-1.5`} />
+                </label>)}
           </div>
           <div className="mt-3 flex justify-end"><Button type="button" variant="ghost" onClick={() => setAccounts((list) => list.filter((_, i) => i !== index))}><Trash2 size={14} /> ลบบัญชีนี้</Button></div>
         </div>)}

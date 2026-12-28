@@ -20,7 +20,7 @@ export function TransactionTable({ title, rows, initialQuery }: { title: string;
     <DataTable title={title} rows={sorted} filename="moneyflow-transactions.csv" initialQuery={initialQuery} onDelete={(ids) => remove("transactions", ids)}
       mobile={(t) => (
         <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0"><p className="truncate font-medium">{t.note}</p><p className="label truncate">{t.business} · {shortDate(t.date)}{t.time ? ` ${t.time}` : ""}{t.recordedBy ? ` · ลงโดย ${t.recordedBy}` : ""}</p></div>
+          <div className="min-w-0"><p className="truncate font-medium">{t.business === "หวย" && t.customerName ? `${t.customerName} · ${t.note}` : t.note}</p><p className="label truncate">{t.business} · {shortDate(t.date)}{t.time ? ` ${t.time}` : ""}{t.recordedBy ? ` · ลงโดย ${t.recordedBy}` : ""}</p></div>
           <div className="shrink-0 text-right"><p className="tabular-nums">{t.type === "INCOME" ? "+" : t.type === "EXPENSE" ? "−" : ""}{money(t.amount)}</p><p className="label">{txTypeText[t.type]}</p></div>
         </div>
       )}
@@ -31,7 +31,7 @@ export function TransactionTable({ title, rows, initialQuery }: { title: string;
         { key: "recordedBy", header: "ผู้บันทึก", value: (t) => t.recordedBy ?? "ไม่ระบุ" },
         { key: "note", header: "รายละเอียด", value: (t) => t.note },
         { key: "business", header: "กิจการ", value: (t) => t.business },
-        { key: "category", header: "หมวดหมู่", value: (t) => t.category },
+        { key: "category", header: "หมวดหมู่ / ชื่อลูกค้า", value: (t) => t.business === "หวย" ? t.customerName ?? "" : t.category },
         { key: "account", header: "บัญชี", value: (t) => t.account },
         { key: "amount", header: "จำนวนเงิน", value: (t) => t.amount, cell: (t) => <span className="tabular-nums">{t.type === "INCOME" ? "+" : t.type === "EXPENSE" ? "−" : ""}{money(t.amount)}</span> },
         { key: "type", header: "ประเภท", value: (t) => txTypeText[t.type], cell: (t) => { const Icon = t.type === "INCOME" ? ArrowDownLeft : t.type === "EXPENSE" ? ArrowUpRight : ArrowLeftRight; return <span className={cn(badge, t.type === "INCOME" ? "bg-primary" : "bg-secondary")}><Icon size={12} />{txTypeText[t.type]}</span>; } },

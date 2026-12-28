@@ -4,7 +4,10 @@ import { useData } from "@/components/layout/data-provider";
 import { RecordDialog } from "./record-dialog";
 
 export function AddTransaction({ business = "ส่วนตัว", renderTrigger }: { business?: string; renderTrigger?: (open: () => void) => React.ReactNode }) {
-  const { add } = useData();
+  const { add, transactions } = useData();
+  const otherCustomer = "__OTHER_LOTTERY_CUSTOMER__";
+  const lotteryNames = [...new Set(transactions.filter((transaction) => transaction.business === "หวย" && transaction.customerName?.trim()).map((transaction) => transaction.customerName!.trim()))].sort((a, b) => a.localeCompare(b, "th"));
+  const lotteryNameOptions = [...lotteryNames, [otherCustomer, "อื่นๆ โปรดระบุเอง"] as const];
   return (
     <RecordDialog renderTrigger={renderTrigger} trigger="เพิ่มรายการ" title="เพิ่มรายการเงิน" description="บันทึกรายรับ รายจ่าย หรือการโอนเงิน"
       inputs={[
@@ -12,12 +15,14 @@ export function AddTransaction({ business = "ส่วนตัว", renderTrigg
         { name: "time", label: "เวลา", type: "time", value: () => { const now = new Date(); return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`; } },
         { name: "type", label: "ประเภท", options: [["INCOME", "รายรับ"], ["EXPENSE", "รายจ่าย"], ["TRANSFER", "โอนเงิน"]] },
         { name: "business", label: "กิจการ", options: businesses, value: business },
-        { name: "category", label: "หมวดหมู่" },
+        { name: "category", label: "หมวดหมู่", showWhen: { name: "business", value: "หวย", not: true } },
+        { name: "customerName", label: "ชื่อลูกค้า", options: lotteryNameOptions, value: lotteryNames[0] ?? otherCustomer, showWhen: { name: "business", value: "หวย" } },
+        { name: "customerNameOther", label: "ระบุชื่อลูกค้าใหม่", showWhen: [{ name: "business", value: "หวย" }, { name: "customerName", value: otherCustomer }], requiredWhen: { name: "customerName", value: otherCustomer } },
         { name: "amount", label: "จำนวนเงิน (บาท)", type: "number", min: 0, step: "0.01" },
         { name: "account", label: "บัญชีรับ/จ่าย", options: accounts },
         { name: "note", label: "รายละเอียด" },
       ]}
-      onSubmit={(v) => add("transactions", { date: v.date, time: v.time, type: v.type as TxType, business: v.business, category: v.category, amount: Number(v.amount), account: v.account, note: v.note })}
+      onSubmit={(v) => add("transactions", { date: v.date, time: v.time, type: v.type as TxType, business: v.business, category: v.business === "หวย" ? "" : v.category, ...(v.business === "หวย" ? { customerName: v.customerName === otherCustomer ? v.customerNameOther : v.customerName } : {}), amount: Number(v.amount), account: v.account, note: v.note })}
     />
   );
 }

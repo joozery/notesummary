@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { inputStyles } from "@/components/ui/controls";
 import { PageTitle } from "./page-title";
 
-type View = "summary" | "businesses" | "categories" | "amount" | "result";
+type View = "summary" | "businesses" | "categories" | "customers" | "amount" | "result";
 type Kind = "รายจ่าย" | "รายรับ";
 
 const sampleCategories: Record<string, string[]> = {
@@ -17,7 +17,6 @@ const sampleCategories: Record<string, string[]> = {
   จำนำรถ: ["รับจำนำ", "ไถ่ถอน"],
   คอนโด: ["ค่าเช่า", "ค่าส่วนกลาง"],
   ร้านเช่าชุด: ["ค่าเช่าชุด", "ค่าซัก"],
-  หวย: ["ซื้อหวย", "จ่ายรางวัล"],
   ส่วนตัว: ["ค่าข้าว", "เดินทาง"],
 };
 
@@ -26,6 +25,9 @@ export function LineReplyPreviewPage() {
   const [kind, setKind] = useState<Kind>("รายจ่าย");
   const [business, setBusiness] = useState("ส่วนตัว");
   const [category, setCategory] = useState("ค่าข้าว");
+  const [customerName, setCustomerName] = useState("");
+  const [customerNames, setCustomerNames] = useState<string[]>([]);
+  const [newCustomerName, setNewCustomerName] = useState("");
   const [categoriesByBusiness, setCategoriesByBusiness] = useState(sampleCategories);
   const [newCategory, setNewCategory] = useState("");
   const [amount, setAmount] = useState("200");
@@ -37,6 +39,9 @@ export function LineReplyPreviewPage() {
     setKind("รายจ่าย");
     setBusiness("ส่วนตัว");
     setCategory("ค่าข้าว");
+    setCustomerName("");
+    setCustomerNames([]);
+    setNewCustomerName("");
     setCategoriesByBusiness(sampleCategories);
     setNewCategory("");
     setAmount("200");
@@ -66,7 +71,7 @@ export function LineReplyPreviewPage() {
 
           <div className="relative z-10 mx-auto max-w-[520px]">
             <div className="mb-4 flex justify-end">
-              <div className="rounded-[22px] rounded-tr-md bg-[#b4ff8d] px-4 py-2.5 text-base font-bold text-[#51320d] shadow-sm sm:text-xl">ค่าข้าว {amount}</div>
+              <div className="rounded-[22px] rounded-tr-md bg-[#b4ff8d] px-4 py-2.5 text-base font-bold text-[#51320d] shadow-sm sm:text-xl">{business === "หวย" ? "หวย" : category} {amount}</div>
             </div>
 
             <div className="mb-2 flex items-center gap-2.5 pl-1 text-white">
@@ -91,8 +96,8 @@ export function LineReplyPreviewPage() {
                   </div>
 
                   <div className="flex min-h-[80px] items-center gap-2 border-b-[3px] border-dotted border-[#dfc5b4] py-2 sm:min-h-[88px]">
-                    <span className="text-[42px] leading-none sm:text-[48px]">🍚</span>
-                    <span className="min-w-0 flex-1 truncate text-[24px] font-extrabold text-[#57290f] sm:text-[30px]">{category}</span>
+                    <span className="text-[42px] leading-none sm:text-[48px]">{business === "หวย" ? "👤" : "🍚"}</span>
+                    <span className="min-w-0 flex-1 truncate text-[24px] font-extrabold text-[#57290f] sm:text-[30px]">{business === "หวย" ? customerName || "ระบุชื่อลูกค้า" : category}</span>
                     <span className="shrink-0 text-[29px] font-black text-[#57290f] sm:text-[36px]">฿{Number(amount || 0).toLocaleString("th-TH")}</span>
                   </div>
 
@@ -103,7 +108,7 @@ export function LineReplyPreviewPage() {
 
                   <div className="grid grid-cols-2 gap-2">
                     <button onClick={() => { setResult("บันทึกรายการแล้ว"); setView("result"); }} className="col-span-2 flex min-h-[50px] items-center justify-center gap-2 rounded-[24px] bg-[#ffdc43] px-3 py-2 text-base font-extrabold text-[#663509] shadow-[inset_0_-3px_0_rgba(198,129,0,.12)] transition hover:bg-[#ffcf27] sm:min-h-[56px] sm:text-xl"><Check size={21} strokeWidth={4} /> ยืนยันและบันทึก</button>
-                    <button onClick={() => setView("categories")} className="flex min-h-[46px] items-center justify-center gap-1 rounded-[20px] bg-[#fff3ce] px-1.5 py-2 text-xs font-bold text-[#663509] hover:bg-[#ffebaf] sm:text-sm"><Tag size={18} className="shrink-0 text-[#cf5570]" /> เปลี่ยนหมวด</button>
+                    <button onClick={() => setView(business === "หวย" ? "customers" : "categories")} className="flex min-h-[46px] items-center justify-center gap-1 rounded-[20px] bg-[#fff3ce] px-1.5 py-2 text-xs font-bold text-[#663509] hover:bg-[#ffebaf] sm:text-sm"><Tag size={18} className="shrink-0 text-[#cf5570]" /> {business === "หวย" ? "เปลี่ยนชื่อลูกค้า" : "เปลี่ยนหมวด"}</button>
                     <button onClick={() => setKind((current) => current === "รายจ่าย" ? "รายรับ" : "รายจ่าย")} className="flex min-h-[46px] items-center justify-center gap-1 rounded-[20px] bg-[#fff3ce] px-1.5 py-2 text-xs font-bold text-[#663509] hover:bg-[#ffebaf] sm:text-sm"><ArrowLeftRight size={18} className="shrink-0 text-[#568c50]" /> เปลี่ยนเป็น{kind === "รายจ่าย" ? "รายรับ" : "รายจ่าย"}</button>
                     <button onClick={() => setView("businesses")} className="flex min-h-[46px] items-center justify-center gap-1 rounded-[20px] bg-[#fff3ce] px-1.5 py-2 text-xs font-bold text-[#663509] hover:bg-[#ffebaf] sm:text-sm"><Store size={18} className="shrink-0 text-[#c36c4c]" /> เปลี่ยนกิจการ</button>
                     <button onClick={() => { setAmountDraft(amount); setView("amount"); }} className="flex min-h-[46px] items-center justify-center gap-1 rounded-[20px] bg-[#fff3ce] px-1.5 py-2 text-xs font-bold text-[#663509] hover:bg-[#ffebaf] sm:text-sm"><Pencil size={18} className="shrink-0 text-[#dd9c26]" /> แก้ยอด</button>
@@ -113,11 +118,18 @@ export function LineReplyPreviewPage() {
               </> : <div className="min-h-[475px] rounded-[28px] bg-[#fffaf0] p-5 sm:p-7">
                 {view === "businesses" ? <>
                   <h3 className="text-xl font-extrabold text-[#57290f]">เลือกกิจการ</h3><p className="mb-4 mt-1 text-sm text-[#76685c]">รายการนี้จะลงกิจการหรือส่วนไหน?</p>
-                  <div className="grid grid-cols-2 gap-2">{businesses.map((option) => <button key={option} onClick={() => { setBusiness(option); setCategory(categoriesByBusiness[option]?.[0] ?? "ทั่วไป"); setView("summary"); }} className="rounded-2xl border border-[#ead9b6] bg-white px-3 py-3 text-sm font-semibold text-[#663509] hover:bg-[#fff3ce]">{option}</button>)}</div>
+                  <div className="grid grid-cols-2 gap-2">{businesses.map((option) => <button key={option} onClick={() => { setBusiness(option); if (option === "หวย") { setCategory(""); setCustomerName(""); setView("customers"); } else { setCategory(categoriesByBusiness[option]?.[0] ?? "ทั่วไป"); setCustomerName(""); setView("summary"); } }} className="rounded-2xl border border-[#ead9b6] bg-white px-3 py-3 text-sm font-semibold text-[#663509] hover:bg-[#fff3ce]">{option}</button>)}</div>
                 </> : view === "categories" ? <>
                   <h3 className="text-xl font-extrabold text-[#57290f]">เลือกหมวด</h3><p className="mb-4 mt-1 text-sm text-[#76685c]">หมวดของกิจการ {business}</p>
                   <div className="grid grid-cols-2 gap-2">{(categoriesByBusiness[business] ?? ["รายรับอื่น", "รายจ่ายอื่น"]).map((option) => <button key={option} onClick={() => { setCategory(option); setView("summary"); }} className="rounded-2xl border border-[#ead9b6] bg-white px-3 py-3 text-sm font-semibold text-[#663509] hover:bg-[#fff3ce]">{option}</button>)}</div>
                   <div className="mt-5 border-t border-[#ead9b6] pt-4"><label className="block text-xs font-medium text-[#76685c]">เพิ่มหมวดใหม่ในกิจการนี้<input value={newCategory} onChange={(event) => setNewCategory(event.target.value)} placeholder="พิมพ์ชื่อหมวด" className={`${inputStyles} mt-1.5`} /></label><Button size="sm" variant="secondary" className="mt-2 w-full" disabled={!newCategory.trim()} onClick={() => { const value = newCategory.trim(); setCategoriesByBusiness((current) => ({ ...current, [business]: [...new Set([...(current[business] ?? []), value])] })); setCategory(value); setNewCategory(""); setView("summary"); }}>เพิ่มหมวดนี้</Button></div>
+                </> : view === "customers" ? <>
+                  <h3 className="text-xl font-extrabold text-[#57290f]">เลือกลูกค้า</h3>
+                  <p className="mb-4 mt-1 text-sm text-[#76685c]">กิจการหวยใช้ชื่อลูกค้าแทนหมวดหมู่</p>
+                  {customerNames.length ? <div className="grid grid-cols-2 gap-2">{customerNames.map((name) => <button key={name} onClick={() => { setCustomerName(name); setView("summary"); }} className="rounded-2xl border border-[#ead9b6] bg-white px-3 py-3 text-sm font-semibold text-[#663509] hover:bg-[#fff3ce]">{name}</button>)}</div> : <p className="rounded-xl bg-[#fff3ce] p-3 text-xs text-[#76685c]">ยังไม่มีชื่อลูกค้าที่เคยใช้ โปรดระบุชื่อใหม่</p>}
+                  {customerNames.length > 0 && <button onClick={() => setNewCustomerName("")} className="mt-2 w-full rounded-2xl border border-[#ead9b6] bg-white px-3 py-3 text-sm font-semibold text-[#663509] hover:bg-[#fff3ce]">อื่นๆ โปรดระบุเอง</button>}
+                  <label className="mt-4 block text-xs font-medium text-[#76685c]">ระบุชื่อลูกค้าใหม่<input value={newCustomerName} onChange={(event) => setNewCustomerName(event.target.value)} placeholder="พิมพ์ชื่อลูกค้า" className={`${inputStyles} mt-1.5`} /></label>
+                  <Button size="sm" variant="secondary" className="mt-2 w-full" disabled={!newCustomerName.trim()} onClick={() => { const name = newCustomerName.trim(); setCustomerNames((current) => [...new Set([...current, name])]); setCustomerName(name); setNewCustomerName(""); setView("summary"); }}>ใช้ชื่อนี้</Button>
                 </> : view === "amount" ? <>
                   <h3 className="text-xl font-extrabold text-[#57290f]">แก้ยอดรายการ</h3><label className="mt-4 block text-sm text-[#76685c]">จำนวนเงิน (บาท)<input inputMode="decimal" value={amountDraft} onChange={(event) => setAmountDraft(event.target.value)} className={`${inputStyles} mt-1.5`} /></label>
                   <div className="mt-4 flex gap-2"><Button size="sm" onClick={() => { if (Number(amountDraft) > 0) { setAmount(amountDraft); setView("summary"); } }}>ใช้ยอดนี้</Button><Button size="sm" variant="ghost" onClick={() => setView("summary")}>กลับ</Button></div>
@@ -133,8 +145,8 @@ export function LineReplyPreviewPage() {
       <aside className="space-y-3">
         <section className="card space-y-3">
           <h2 className="section-title">หน้าตัวอย่าง</h2>
-          <p className="text-xs leading-5 text-muted">กดปุ่มบนการ์ดเพื่อทดลองเลือกกิจการ หมวด และแก้ยอด การกดที่นี่ไม่เรียก LINE API และไม่บันทึกข้อมูลจริง</p>
-          <div className="rounded-xl border bg-secondary/30 p-3 text-xs leading-5"><p className="font-medium">ลำดับที่แสดง</p><ol className="mt-2 list-inside list-decimal space-y-1 text-muted"><li>การ์ดสรุปรายการพร้อมตรวจสอบ</li><li>เปลี่ยนกิจการและหมวดได้</li><li>แก้ประเภทหรือยอดได้</li><li>ยืนยันหรือยกเลิก</li></ol></div>
+          <p className="text-xs leading-5 text-muted">กดปุ่มบนการ์ดเพื่อทดลองเลือกกิจการ หมวดหรือชื่อลูกค้า และแก้ยอด การกดที่นี่ไม่เรียก LINE API และไม่บันทึกข้อมูลจริง</p>
+          <div className="rounded-xl border bg-secondary/30 p-3 text-xs leading-5"><p className="font-medium">ลำดับที่แสดง</p><ol className="mt-2 list-inside list-decimal space-y-1 text-muted"><li>การ์ดสรุปรายการพร้อมตรวจสอบ</li><li>ธุรกิจทั่วไปเลือกหมวด ส่วนหวยเลือกชื่อลูกค้า</li><li>เปลี่ยนกิจการ แก้ประเภทหรือยอดได้</li><li>ยืนยันหรือยกเลิก</li></ol></div>
           <Button variant="secondary" size="sm" className="w-full" onClick={reset}><RotateCcw size={14} /> เริ่มตัวอย่างใหม่</Button>
         </section>
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] leading-5 text-amber-900"><CircleCheck size={14} className="mr-1 inline" />หน้านี้เป็นตัวอย่างแยก ยังไม่เปลี่ยนคำตอบของบอท LINE จริง</div>

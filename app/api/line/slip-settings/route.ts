@@ -21,7 +21,7 @@ export function GET() {
         const options = [...new Set([...(businessOptions?.length ? businessOptions : [business]), ...legacyBusinesses])];
         const legacyCategories = (categories ?? []).filter((category) => !businesses.includes(category as typeof businesses[number]));
         const configured = categoriesByBusiness ?? (legacyCategories.length ? { [business]: legacyCategories } : {});
-        const clean = Object.fromEntries(Object.entries(configured).map(([name, values]) => [name, values.filter((category) => !businesses.includes(category as typeof businesses[number]))]));
+        const clean = Object.fromEntries(Object.entries(configured).map(([name, values]) => [name, name === "หวย" ? [] : values.filter((category) => !businesses.includes(category as typeof businesses[number]))]));
         return { id, bank, holderName, identifierPreview: masked(identifier), business, businessOptions: options, categoriesByBusiness: clean };
       }),
       encryptionKeyConfigured: (process.env.LINE_CONFIG_ENCRYPTION_KEY?.trim().length ?? 0) >= 32,
@@ -51,6 +51,7 @@ export function PUT(request: Request) {
       const business = businessOptions[0] ?? "";
       const rawCategories = value.categoriesByBusiness && typeof value.categoriesByBusiness === "object" ? value.categoriesByBusiness as Record<string, unknown> : {};
       const categoriesByBusiness = Object.fromEntries(businessOptions.map((name) => {
+        if (name === "หวย") return [name, []];
         const entries = Array.isArray(rawCategories[name]) ? rawCategories[name] as unknown[] : [];
         const categories = [...new Set(entries.filter((category): category is string => typeof category === "string").map((category) => category.trim()).filter((category) => Boolean(category) && !businesses.includes(category as typeof businesses[number])))];
         return [name, categories];
