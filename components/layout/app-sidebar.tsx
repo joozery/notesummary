@@ -3,7 +3,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { usePathname } from "next/navigation";
 import * as Nav from "@radix-ui/react-navigation-menu";
-import { ArrowLeftRight, Bell, Building2, CalendarDays, CalendarRange, Car, CircleDollarSign, Contact, FileText, HandCoins, LayoutGrid, Percent, Settings, Shirt, UserCog, Wallet, Wrench, Landmark } from "lucide-react";
+import { ArrowLeftRight, Bell, Building2, CalendarDays, CalendarRange, Car, CircleDollarSign, Contact, FileText, HandCoins, LayoutGrid, Percent, Settings, Shirt, Ticket, UserCog, Wallet, Wrench, Landmark } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Hint } from "@/components/ui/controls";
 import { useData } from "./data-provider";
@@ -28,6 +28,7 @@ export const navGroups = [
       { href: "/business/car-pawn", label: "จำนำรถ", icon: Car },
       { href: "/business/condo", label: "คอนโด", icon: Building2 },
       { href: "/business/dress-rental", label: "ร้านเช่าชุด", icon: Shirt },
+      { href: "/business/lottery", label: "หวย", icon: Ticket },
       { href: "/personal", label: "เงินเดือนและส่วนตัว", icon: Wallet },
     ],
   },
