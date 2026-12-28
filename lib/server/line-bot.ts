@@ -289,7 +289,9 @@ function confirmationFlex(items: DraftItem[], reviewNote: string | undefined, or
   const footerButtons = needsBusiness
     ? (businessOptions ?? []).slice(0, 12).map((name) => button(name, `กิจการ ${name}`, "#FFF3CE"))
     : needsCategory
-      ? (categoryOptions ?? []).slice(0, 12).map((name) => button(name, `หมวด ${name}`, "#FFF3CE"))
+      ? (categoryOptions?.length
+          ? categoryOptions.slice(0, 12).map((name) => button(name, `หมวด ${name}`, "#FFF3CE"))
+          : [{ type: "text", text: 'กิจการนี้ยังไม่มีหมวดให้เลือก กรุณาพิมพ์ “หมวด <ชื่อหมวด>” เช่น “หมวด ซื้อหวย”', size: "sm", color: "#8B5E24", wrap: true }])
       : needsType
         ? [
             buttonRow(button("เลือกเป็นรายรับ", "รายรับ", "#54BD75", "primary"), button("เลือกเป็นรายจ่าย", "รายจ่าย", "#FA7462", "primary")),
@@ -521,7 +523,11 @@ async function handleText(lineUserId: string, text: string, replyToken: string, 
     const category = oldCategory !== "รอเลือกหมวด" && categories.some((name) => norm(name) === norm(oldCategory))
       ? oldCategory : categories.length === 1 ? categories[0] : "รอเลือกหมวด";
     const items = pending.items.map((item) => ({ ...item, business: selected, category }));
-    const reviewNote = category === "รอเลือกหมวด" ? `กิจการ ${selected} มีหมวดให้เลือก: ${categories.join(", ")}` : `เลือกกิจการ ${selected}`;
+    const reviewNote = category === "รอเลือกหมวด"
+      ? categories.length
+        ? `กิจการ ${selected} มีหมวดให้เลือก: ${categories.join(", ")}`
+        : `กิจการ ${selected} ยังไม่มีหมวด กรุณาพิมพ์ "หมวด <ชื่อหมวด>" เช่น "หมวด ซื้อหวย"`
+      : `เลือกกิจการ ${selected}`;
     await savePending(lineUserId, user, items, { reviewNote, businessOptions: [], businessCategoryOptions: pending.businessCategoryOptions ?? {}, categoryOptions: category === "รอเลือกหมวด" ? categories : [], ...(pending.slipFingerprint ? { slipFingerprint: pending.slipFingerprint } : {}) });
     const updated = await pendingCollection.findOne({ _id: lineUserId });
     if (updated) return reply(replyToken, confirmationMessage(updated.items, updated.reviewNote, origin, updated.businessOptions, updated.categoryOptions));
@@ -535,7 +541,7 @@ async function handleText(lineUserId: string, text: string, replyToken: string, 
       ? requested : allowedCategories.find((category) => norm(category) === norm(requested));
     if (!selected) return reply(replyToken, "หมวดที่เลือกได้: " + allowedCategories.join(", "));
     const items = pending.items.map((item) => ({ ...item, category: selected }));
-    await savePending(lineUserId, user, items, pendingMetadata(pending));
+    await savePending(lineUserId, user, items, { ...pendingMetadata(pending), reviewNote: `เลือกหมวด ${selected}` });
     const updated = await pendingCollection.findOne({ _id: lineUserId });
     if (updated) return reply(replyToken, confirmationMessage(updated.items, updated.reviewNote, origin, updated.businessOptions, updated.categoryOptions));
   }  const categoryChange = pending && command.match(/^(?:แก้|เปลี่ยน)(?:หมวด|หมวดหมู่)(?:เป็น)?\s*[:：]?\s*(.+)$/u);
