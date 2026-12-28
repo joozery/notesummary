@@ -160,7 +160,7 @@ async function handleSlipImage(lineUserId: string, messageId: string, replyToken
   if (!user) return reply(replyToken, "กรุณาผูก LINE กับบัญชี MoneyFlow ก่อนส่งสลิปครับ");
   const pendingCollection = db.collection<PendingDraft>("line-pending-transactions");
   const existingPending = await pendingCollection.findOne({ _id: lineUserId });
-  if (existingPending && existingPending.expiresAt > new Date()) return reply(replyToken, 'ยังมีรายการรอยืนยันอยู่ กรุณาพิมพ์ "ยืนยัน" หรือ "ยกเลิก" ก่อนส่งสลิปใหม่ครับ');
+  if (existingPending && existingPending.expiresAt > new Date()) return reply(replyToken, confirmationMessage(existingPending.items, existingPending.reviewNote, origin, existingPending.businessOptions, existingPending.categoryOptions, existingPending.customerNameOptions));
 
   const [lineConfig, slipConfig] = await Promise.all([readLineConfig(), readSlipConfig()]);
   if (!lineConfig.accessToken) return reply(replyToken, "ยังไม่ได้ตั้งค่า LINE Channel Access Token ครับ");
@@ -304,15 +304,15 @@ function confirmationFlex(items: DraftItem[], reviewNote: string | undefined, or
   });
   const buttonRow = (left: Record<string, unknown>, right: Record<string, unknown>) => ({ type: "box", layout: "horizontal", spacing: "sm", contents: [left, right] });
   const footerButtons = needsBusiness
-    ? (businessOptions ?? []).slice(0, 12).map((name) => button(name, `กิจการ ${name}`, "#FFF3CE"))
+    ? (businessOptions?.length ? businessOptions : [...businesses]).slice(0, 12).map((name) => button(name, `กิจการ ${name}`, "#FFF3CE"))
     : needsCustomerName
       ? (customerNameOptions?.length
           ? [...customerNameOptions.slice(0, 11).map((name) => button(name, `ชื่อลูกค้า ${name}`, "#FFF3CE")), button("อื่นๆ โปรดระบุเอง", "ลูกค้าอื่น", "#FFF3CE")]
-          : [{ type: "text", text: 'กรุณาระบุชื่อลูกค้า โดยพิมพ์ “ชื่อลูกค้า <ชื่อ>” เช่น “ชื่อลูกค้า สมชาย”', size: "sm", color: "#8B5E24", wrap: true }])
+          : [button("ระบุชื่อลูกค้า", "ลูกค้าอื่น", "#FFF3CE")])
       : needsCategory
       ? (categoryOptions?.length
           ? categoryOptions.slice(0, 12).map((name) => button(name, `หมวด ${name}`, "#FFF3CE"))
-          : [{ type: "text", text: 'กิจการนี้ยังไม่มีหมวดให้เลือก กรุณาพิมพ์ “หมวด <ชื่อหมวด>” เช่น “หมวด ซื้อหวย”', size: "sm", color: "#8B5E24", wrap: true }])
+          : [button("เพิ่มหมวดใหม่", "หมวดใหม่", "#FFF3CE")])
       : needsType
         ? [
             buttonRow(button("เลือกเป็นรายรับ", "รายรับ", "#54BD75", "primary"), button("เลือกเป็นรายจ่าย", "รายจ่าย", "#FA7462", "primary")),
@@ -496,10 +496,9 @@ async function handleText(lineUserId: string, text: string, replyToken: string, 
   }
   if (pending && /^(?:ยืนยัน|ใช่|ตกลง|บันทึก)$/u.test(command)) {
     const saved = await confirmPending(lineUserId, pending);
-    if (saved === "missing-business") return reply(replyToken, 'ยังไม่ได้เลือกกิจการ ตอบ "กิจการ <ชื่อกิจการ>" ก่อนครับ');
-    if (saved === "missing-customer") return reply(replyToken, 'ยังไม่ได้ระบุชื่อลูกค้าหวย ตอบ "ชื่อลูกค้า <ชื่อ>" ก่อนครับ');
-    if (saved === "missing-category") return reply(replyToken, 'ยังไม่ได้เลือกหมวด ตอบ "หมวด <ชื่อหมวด>" ก่อนครับ');
-    if (saved === "missing-type") return reply(replyToken, 'ยังมีรายการที่ไม่ทราบว่าเป็นรายรับหรือรายจ่าย ตอบ "รายรับ" หรือ "รายจ่าย" ก่อนครับ');
+    if (saved === "missing-business" || saved === "missing-customer" || saved === "missing-category" || saved === "missing-type") {
+      return reply(replyToken, confirmationMessage(pending.items, pending.reviewNote, origin, pending.businessOptions, pending.categoryOptions, pending.customerNameOptions));
+    }
     if (saved === "duplicate") {
       await pendingCollection.deleteOne({ _id: lineUserId, pendingId: pending.pendingId });
       return reply(replyToken, "พบสลิปนี้ในรายการที่บันทึกแล้ว จึงไม่บันทึกซ้ำครับ");
@@ -508,15 +507,16 @@ async function handleText(lineUserId: string, text: string, replyToken: string, 
   }
   if (pending && /^(?:แก้ชื่อลูกค้า|เปลี่ยนชื่อลูกค้า)$/u.test(command)) {
     const names = await existingLotteryCustomers();
-    return reply(replyToken, names.length ? choiceFlex("เลือกลูกค้า หรือเลือกอื่นๆ", [...names, "อื่นๆ โปรดระบุเอง"], "ชื่อลูกค้า") : 'ยังไม่มีชื่อลูกค้าที่เคยใช้ พิมพ์ "ชื่อลูกค้า <ชื่อ>" เพื่อระบุชื่อใหม่ครับ');
+    return reply(replyToken, names.length ? choiceFlex("เลือกลูกค้า หรือเลือกอื่นๆ", [...names, "อื่นๆ โปรดระบุเอง"], "ชื่อลูกค้า") : confirmationMessage(pending.items, 'ยังไม่มีชื่อลูกค้าที่เคยใช้ พิมพ์ "ชื่อลูกค้า <ชื่อ>" เพื่อระบุชื่อใหม่ครับ', origin, pending.businessOptions, pending.categoryOptions, pending.customerNameOptions));
   }
-  if (pending && /^ลูกค้าอื่น$/u.test(command)) return reply(replyToken, 'พิมพ์ชื่อลูกค้า เช่น "ชื่อลูกค้า สมชาย" ครับ');
+  if (pending && /^ลูกค้าอื่น$/u.test(command)) return reply(replyToken, confirmationMessage(pending.items, 'พิมพ์ชื่อลูกค้า เช่น "ชื่อลูกค้า สมชาย" ครับ', origin, pending.businessOptions, pending.categoryOptions, pending.customerNameOptions));
+  if (pending && /^หมวดใหม่$/u.test(command)) return reply(replyToken, confirmationMessage(pending.items, 'พิมพ์หมวดใหม่ เช่น "หมวด ค่าข้าว" ครับ', origin, pending.businessOptions, pending.categoryOptions, pending.customerNameOptions));
   const customerNameChange = pending && command.match(/^ชื่อลูกค้า\s+(.+)$/u);
   if (pending && customerNameChange) {
     const name = customerNameChange[1].trim();
-    if (name.length > 100) return reply(replyToken, "ชื่อลูกค้าต้องไม่เกิน 100 ตัวอักษรครับ");
+    if (name.length > 100) return reply(replyToken, confirmationMessage(pending.items, 'ชื่อลูกค้าต้องไม่เกิน 100 ตัวอักษร ลองพิมพ์ชื่อใหม่ครับ', origin, pending.businessOptions, pending.categoryOptions, pending.customerNameOptions));
     const items = pending.items.map((item) => item.business === "หวย" ? { ...item, customerName: name, category: "" } : item);
-    if (!items.some((item) => item.business === "หวย")) return reply(replyToken, "คำสั่งชื่อลูกค้านี้ใช้กับกิจการหวยครับ");
+    if (!items.some((item) => item.business === "หวย")) return reply(replyToken, confirmationMessage(pending.items, "คำสั่งชื่อลูกค้านี้ใช้กับกิจการหวยครับ", origin, pending.businessOptions, pending.categoryOptions, pending.customerNameOptions));
     await savePending(lineUserId, user, items, { ...pendingMetadata(pending), reviewNote: `เลือกลูกค้า ${name}` });
     const updated = await pendingCollection.findOne({ _id: lineUserId });
     if (updated) return reply(replyToken, confirmationMessage(updated.items, updated.reviewNote, origin, updated.businessOptions, updated.categoryOptions, updated.customerNameOptions));
@@ -524,15 +524,15 @@ async function handleText(lineUserId: string, text: string, replyToken: string, 
   if (pending && /^(?:แก้หมวด|เปลี่ยนหมวด)$/u.test(command)) {
     if (pending.items.some((item) => item.business === "หวย")) {
       const names = await existingLotteryCustomers();
-      return reply(replyToken, names.length ? choiceFlex("เลือกลูกค้า หรือเลือกอื่นๆ", [...names, "อื่นๆ โปรดระบุเอง"], "ชื่อลูกค้า") : 'กิจการหวยใช้ชื่อลูกค้าแทนหมวด พิมพ์ "ชื่อลูกค้า <ชื่อ>" ครับ');
+      return reply(replyToken, names.length ? choiceFlex("เลือกลูกค้า หรือเลือกอื่นๆ", [...names, "อื่นๆ โปรดระบุเอง"], "ชื่อลูกค้า") : confirmationMessage(pending.items, 'กิจการหวยใช้ชื่อลูกค้าแทนหมวด พิมพ์ "ชื่อลูกค้า <ชื่อ>" ครับ', origin, pending.businessOptions, pending.categoryOptions, pending.customerNameOptions));
     }
     const configured = pending.businessCategoryOptions?.[pending.items[0]?.business] ?? [];
     const categories = pending.categoryOptions?.length ? pending.categoryOptions : configured.length ? configured : await existingCategories(pending.items[0]?.business);
-    if (!categories.length) return reply(replyToken, 'ยังไม่มีหมวดที่ตั้งไว้ พิมพ์ "แก้หมวด <ชื่อหมวด>" เพื่อระบุหมวดใหม่ได้ครับ');
+    if (!categories.length) return reply(replyToken, confirmationMessage(pending.items, 'ยังไม่มีหมวดที่ตั้งไว้ พิมพ์ "แก้หมวด <ชื่อหมวด>" เพื่อระบุหมวดใหม่ได้ครับ', origin, pending.businessOptions, pending.categoryOptions, pending.customerNameOptions));
     return reply(replyToken, choiceFlex("เลือกหมวด", categories, "หมวด"));
   }
   if (pending && /^(?:แก้กิจการ|เปลี่ยนกิจการ)$/u.test(command)) return reply(replyToken, choiceFlex("เลือกกิจการ", [...businesses], "กิจการ"));
-  if (pending && /^แก้ยอด$/u.test(command)) return reply(replyToken, 'พิมพ์ยอดใหม่ เช่น "แก้ยอด 350" ครับ');
+  if (pending && /^แก้ยอด$/u.test(command)) return reply(replyToken, confirmationMessage(pending.items, 'พิมพ์ยอดใหม่ เช่น "แก้ยอด 350" ครับ', origin, pending.businessOptions, pending.categoryOptions, pending.customerNameOptions));
   if (pending && /^(?:รายรับ|เป็นรายรับ|เปลี่ยนเป็นรายรับ|แก้เป็นรายรับ)$/u.test(command)) {
     const items = pending.items.map((item) => ({ ...item, type: "INCOME" as const }));
     await savePending(lineUserId, user, items, pendingMetadata(pending));
@@ -559,7 +559,7 @@ async function handleText(lineUserId: string, text: string, replyToken: string, 
   if (pending && directBusiness) {
     const allowed = pending.items.some((item) => item.business === "รอเลือกกิจการ") ? pending.businessOptions ?? [] : [...businesses];
     const selected = allowed.find((business) => norm(business) === norm(directBusiness[1].trim()));
-    if (!selected) return reply(replyToken, "กิจการที่เลือกได้: " + allowed.join(", "));
+    if (!selected) return reply(replyToken, confirmationMessage(pending.items, "กิจการที่เลือกได้: " + allowed.join(", "), origin, pending.businessOptions, pending.categoryOptions, pending.customerNameOptions));
     const configuredCategories = pending.businessCategoryOptions?.[selected] ?? [];
     const categories = selected === "หวย" ? [] : configuredCategories.length ? configuredCategories : await existingCategories(selected);
     const oldCategory = pending.items[0]?.category;
@@ -585,7 +585,7 @@ async function handleText(lineUserId: string, text: string, replyToken: string, 
     const allowedCategories = pending.categoryOptions?.length ? pending.categoryOptions : configuredCategories.length ? configuredCategories : await existingCategories(pending.items[0]?.business);
     const selected = pending.items.some((item) => item.category === "รอเลือกหมวด") && !allowedCategories.length
       ? requested : allowedCategories.find((category) => norm(category) === norm(requested));
-    if (!selected) return reply(replyToken, "หมวดที่เลือกได้: " + allowedCategories.join(", "));
+    if (!selected) return reply(replyToken, allowedCategories.length ? choiceFlex("เลือกหมวดที่ตั้งไว้", allowedCategories, "หมวด") : confirmationMessage(pending.items, 'พิมพ์ "หมวด <ชื่อหมวด>" เพื่อระบุหมวดใหม่ครับ', origin, pending.businessOptions, pending.categoryOptions, pending.customerNameOptions));
     const items = pending.items.map((item) => ({ ...item, category: selected }));
     await savePending(lineUserId, user, items, { ...pendingMetadata(pending), reviewNote: `เลือกหมวด ${selected}` });
     const updated = await pendingCollection.findOne({ _id: lineUserId });
@@ -616,9 +616,9 @@ async function handleText(lineUserId: string, text: string, replyToken: string, 
     if (updated) return reply(replyToken, confirmationMessage(updated.items, updated.reviewNote, origin, updated.businessOptions, updated.categoryOptions, updated.customerNameOptions));
   }
 
+  if (pending) return reply(replyToken, confirmationMessage(pending.items, pending.reviewNote, origin, pending.businessOptions, pending.categoryOptions, pending.customerNameOptions));
   const items = await parseMessage(text);
   if (!items.length) {
-    if (pending) return reply(replyToken, 'ยังมีรายการรอยืนยันอยู่ พิมพ์ "ยืนยัน", "เปลี่ยนเป็นรายรับ/รายจ่าย" หรือ "ยกเลิก" ก่อนครับ');
     return reply(replyToken, 'ส่งชื่อรายการพร้อมจำนวนเงิน เช่น "รายจ่าย ค่ายาง 500" หรือ "พี่บีจ่ายหวย 5000" ครับ');
   }
   const customerNameOptions = items.some((item) => item.business === "หวย") ? await existingLotteryCustomers() : undefined;
@@ -643,6 +643,8 @@ export async function processLineEvent(event: LineEvent, origin?: string) {
     return;
   }
   if (event.message?.type !== "text" || typeof event.message.text !== "string") {
+    const pending = await (await getDb()).collection<PendingDraft>("line-pending-transactions").findOne({ _id: lineUserId, expiresAt: { $gt: new Date() } });
+    if (pending) return reply(event.replyToken, confirmationMessage(pending.items, pending.reviewNote, origin, pending.businessOptions, pending.categoryOptions, pending.customerNameOptions));
     await reply(event.replyToken, "ส่งข้อความบันทึกรายการหรือภาพสลิปโอนเงินที่ชัดเจนได้ครับ");
     return;
   }
